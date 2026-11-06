@@ -14,16 +14,778 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      customers: {
+        Row: {
+          address: string | null
+          contact: string | null
+          created_at: string
+          gstin: string | null
+          id: number
+          location: string | null
+          name: string
+          status: boolean
+          v_code: string | null
+        }
+        Insert: {
+          address?: string | null
+          contact?: string | null
+          created_at?: string
+          gstin?: string | null
+          id?: number
+          location?: string | null
+          name: string
+          status?: boolean
+          v_code?: string | null
+        }
+        Update: {
+          address?: string | null
+          contact?: string | null
+          created_at?: string
+          gstin?: string | null
+          id?: number
+          location?: string | null
+          name?: string
+          status?: boolean
+          v_code?: string | null
+        }
+        Relationships: []
+      }
+      departments: {
+        Row: {
+          created_at: string
+          id: number
+          name: string
+          status: boolean
+        }
+        Insert: {
+          created_at?: string
+          id?: number
+          name: string
+          status?: boolean
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          name?: string
+          status?: boolean
+        }
+        Relationships: []
+      }
+      production_materials: {
+        Row: {
+          created_at: string
+          id: number
+          loss_price: number | null
+          loss_qty: number | null
+          product_id: number
+          production_id: number
+          purchase_id: number
+          return_price: number | null
+          return_qty: number | null
+          supplier_id: number
+          used_price: number | null
+          used_qty: number
+        }
+        Insert: {
+          created_at?: string
+          id?: number
+          loss_price?: number | null
+          loss_qty?: number | null
+          product_id: number
+          production_id: number
+          purchase_id: number
+          return_price?: number | null
+          return_qty?: number | null
+          supplier_id: number
+          used_price?: number | null
+          used_qty: number
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          loss_price?: number | null
+          loss_qty?: number | null
+          product_id?: number
+          production_id?: number
+          purchase_id?: number
+          return_price?: number | null
+          return_qty?: number | null
+          supplier_id?: number
+          used_price?: number | null
+          used_qty?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_materials_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_materials_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "production_materials_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_materials_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_stock"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "production_materials_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_materials_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      productions: {
+        Row: {
+          batch_no: string | null
+          created_at: string
+          customer_id: number | null
+          description: string | null
+          id: number
+          manufactured_on: string | null
+          operator_name: string | null
+          product_id: number
+          qty: number
+          status: boolean
+          unit: string | null
+        }
+        Insert: {
+          batch_no?: string | null
+          created_at?: string
+          customer_id?: number | null
+          description?: string | null
+          id?: number
+          manufactured_on?: string | null
+          operator_name?: string | null
+          product_id: number
+          qty: number
+          status?: boolean
+          unit?: string | null
+        }
+        Update: {
+          batch_no?: string | null
+          created_at?: string
+          customer_id?: number | null
+          description?: string | null
+          id?: number
+          manufactured_on?: string | null
+          operator_name?: string | null
+          product_id?: number
+          qty?: number
+          status?: boolean
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "productions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "productions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: number
+          name: string
+          price: number
+          qty: number
+          status: boolean
+          type: string
+          unit: string | null
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: number
+          name: string
+          price?: number
+          qty?: number
+          status?: boolean
+          type: string
+          unit?: string | null
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: number
+          name?: string
+          price?: number
+          qty?: number
+          status?: boolean
+          type?: string
+          unit?: string | null
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          department_id: number | null
+          email: string | null
+          id: string
+          legacy_id: number | null
+          mobile: string | null
+          name: string | null
+          status: boolean
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          department_id?: number | null
+          email?: string | null
+          id: string
+          legacy_id?: number | null
+          mobile?: string | null
+          name?: string | null
+          status?: boolean
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          department_id?: number | null
+          email?: string | null
+          id?: string
+          legacy_id?: number | null
+          mobile?: string | null
+          name?: string | null
+          status?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_returns: {
+        Row: {
+          batch_no: string | null
+          created_at: string
+          description: string | null
+          id: number
+          invoice_no: string | null
+          price: number
+          product_id: number
+          purchase_id: number
+          return_qty: number
+          supplier_id: number
+          unit: string | null
+          updated_at: string
+        }
+        Insert: {
+          batch_no?: string | null
+          created_at?: string
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id: number
+          purchase_id: number
+          return_qty: number
+          supplier_id: number
+          unit?: string | null
+          updated_at?: string
+        }
+        Update: {
+          batch_no?: string | null
+          created_at?: string
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id?: number
+          purchase_id?: number
+          return_qty?: number
+          supplier_id?: number
+          unit?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_returns_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_returns_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_stock"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_returns_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_returns_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchases: {
+        Row: {
+          batch_no: string | null
+          created_at: string
+          description: string | null
+          expiry_date: string | null
+          id: number
+          invoice_no: string | null
+          price: number
+          product_id: number
+          purchase_date: string | null
+          purchase_order: string | null
+          qty: number
+          status: boolean
+          supplier_id: number
+          unit: string | null
+        }
+        Insert: {
+          batch_no?: string | null
+          created_at?: string
+          description?: string | null
+          expiry_date?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id: number
+          purchase_date?: string | null
+          purchase_order?: string | null
+          qty: number
+          status?: boolean
+          supplier_id: number
+          unit?: string | null
+        }
+        Update: {
+          batch_no?: string | null
+          created_at?: string
+          description?: string | null
+          expiry_date?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id?: number
+          purchase_date?: string | null
+          purchase_order?: string | null
+          qty?: number
+          status?: boolean
+          supplier_id?: number
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales: {
+        Row: {
+          created_at: string
+          customer_id: number
+          description: string | null
+          id: number
+          invoice_no: string | null
+          price: number
+          product_id: number
+          production_id: number
+          qty: number
+          sale_date: string | null
+          sales_name: string | null
+          status: boolean
+          unit: string | null
+        }
+        Insert: {
+          created_at?: string
+          customer_id: number
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id: number
+          production_id: number
+          qty: number
+          sale_date?: string | null
+          sales_name?: string | null
+          status?: boolean
+          unit?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_id?: number
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id?: number
+          production_id?: number
+          qty?: number
+          sale_date?: string | null
+          sales_name?: string | null
+          status?: boolean
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "sales_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_returns: {
+        Row: {
+          created_at: string
+          customer_id: number
+          description: string | null
+          id: number
+          invoice_no: string | null
+          price: number
+          product_id: number
+          production_id: number
+          return_qty: number
+          sale_id: number
+          sales_name: string | null
+          status: boolean
+          unit: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id: number
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id: number
+          production_id: number
+          return_qty: number
+          sale_id: number
+          sales_name?: string | null
+          status?: boolean
+          unit?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: number
+          description?: string | null
+          id?: number
+          invoice_no?: string | null
+          price?: number
+          product_id?: number
+          production_id?: number
+          return_qty?: number
+          sale_id?: number
+          sales_name?: string | null
+          status?: boolean
+          unit?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_returns_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_returns_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_returns_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "sales_returns_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_returns_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      suppliers: {
+        Row: {
+          address: string | null
+          contact: string | null
+          created_at: string
+          gstin: string | null
+          id: number
+          location: string | null
+          name: string
+          status: boolean
+          vendor_code: string | null
+        }
+        Insert: {
+          address?: string | null
+          contact?: string | null
+          created_at?: string
+          gstin?: string | null
+          id?: number
+          location?: string | null
+          name: string
+          status?: boolean
+          vendor_code?: string | null
+        }
+        Update: {
+          address?: string | null
+          contact?: string | null
+          created_at?: string
+          gstin?: string | null
+          id?: number
+          location?: string | null
+          name?: string
+          status?: boolean
+          vendor_code?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      production_stock: {
+        Row: {
+          available_qty: number | null
+          batch_no: string | null
+          customer_id: number | null
+          manufactured_on: string | null
+          produced_qty: number | null
+          product_id: number | null
+          production_id: number | null
+          returned_qty: number | null
+          sold_qty: number | null
+          unit: string | null
+        }
+        Insert: {
+          available_qty?: never
+          batch_no?: string | null
+          customer_id?: number | null
+          manufactured_on?: string | null
+          produced_qty?: number | null
+          product_id?: number | null
+          production_id?: number | null
+          returned_qty?: never
+          sold_qty?: never
+          unit?: string | null
+        }
+        Update: {
+          available_qty?: never
+          batch_no?: string | null
+          customer_id?: number | null
+          manufactured_on?: string | null
+          produced_qty?: number | null
+          product_id?: number | null
+          production_id?: number | null
+          returned_qty?: never
+          sold_qty?: never
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "productions_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "productions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_stock: {
+        Row: {
+          available_qty: number | null
+          batch_no: string | null
+          expiry_date: string | null
+          invoice_no: string | null
+          price: number | null
+          product_id: number | null
+          purchase_date: string | null
+          purchase_id: number | null
+          purchased_qty: number | null
+          returned_qty: number | null
+          supplier_id: number | null
+          unit: string | null
+          used_qty: number | null
+        }
+        Insert: {
+          available_qty?: never
+          batch_no?: string | null
+          expiry_date?: string | null
+          invoice_no?: string | null
+          price?: number | null
+          product_id?: number | null
+          purchase_date?: string | null
+          purchase_id?: number | null
+          purchased_qty?: number | null
+          returned_qty?: never
+          supplier_id?: number | null
+          unit?: string | null
+          used_qty?: never
+        }
+        Update: {
+          available_qty?: never
+          batch_no?: string | null
+          expiry_date?: string | null
+          invoice_no?: string | null
+          price?: number | null
+          product_id?: number | null
+          purchase_date?: string | null
+          purchase_id?: number | null
+          purchased_qty?: number | null
+          returned_qty?: never
+          supplier_id?: number | null
+          unit?: string | null
+          used_qty?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
-      [_ in never]: never
+      has_any_role: { Args: { _user_id: string }; Returns: boolean }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "store_manager" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +912,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "store_manager", "user"],
+    },
   },
 } as const
