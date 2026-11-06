@@ -165,7 +165,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   };
 
   const fields = config.fields(lk.data ?? {}, editing);
-  const set = (patch: Values) => setValues((v) => ({ ...v, ...patch }));
+  const set = (patch: Values) => setValues((v: Values) => ({ ...v, ...patch }));
 
   return (
     <>

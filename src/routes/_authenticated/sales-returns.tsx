@@ -4,7 +4,8 @@ import { loadBatches, nameOf } from "@/lib/lookups";
 import { money, qty, saleReturnable } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 
-type R = Record<string, never>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type R = any;
 
 function returnableFor(lk: { sales?: R[]; returns?: R[] }, saleId: string) {
   const sale = (lk.sales ?? []).find((x) => String(x.id) === saleId);
@@ -71,7 +72,7 @@ const config: CrudConfig = {
     ];
   },
   toRow: (v, lk) => {
-    const sale = (lk.sales ?? []).find((x: R) => String(x.id) === String(v.sale_id)) as Record<string, unknown> | undefined;
+    const sale = (lk.sales ?? []).find((x: R) => String(x.id) === String(v.sale_id));
     return {
       sale_id: id(v.sale_id),
       customer_id: sale?.customer_id ?? v.customer_id,

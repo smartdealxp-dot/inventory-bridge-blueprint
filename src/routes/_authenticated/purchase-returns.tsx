@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, str, type CrudConfig } from "@/components/crud-page";
 import { loadPurchaseLots, nameOf } from "@/lib/lookups";
@@ -24,7 +25,7 @@ const config: CrudConfig = {
   ],
   toForm: (r) => ({ ...r, purchase_id: str(r.purchase_id) }),
   fields: (lk) => {
-    const lots = (lk.lots ?? []) as Record<string, never>[];
+    const lots = (lk.lots ?? []) as any[];
     const options = lots
       .filter((l) => Number(l.available_qty) > 0)
       .map((l) => ({

@@ -54,7 +54,7 @@ function Account() {
 
   return (
     <>
-      <PageHeader title="Account" description={me.data?.user.email} />
+      <PageHeader title="Account" description={me.data?.user.email ?? ""} />
       <div className="grid gap-6 md:grid-cols-2">
         <Panel className="p-5">
           <form onSubmit={saveProfile} className="space-y-4">

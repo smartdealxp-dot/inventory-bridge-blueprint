@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, str, type CrudConfig } from "@/components/crud-page";
 import { loadBatches, nameOf } from "@/lib/lookups";
@@ -26,7 +27,7 @@ const config: CrudConfig = {
   defaults: { sale_date: new Date().toISOString().slice(0, 10), status: true },
   toForm: (r) => ({ ...r, production_id: str(r.production_id), customer_id: str(r.customer_id) }),
   fields: (lk, editing) => {
-    const batches = (lk.batches ?? []) as Record<string, never>[];
+    const batches = (lk.batches ?? []) as any[];
     const options = batches
       .filter((b) => Number(b.available_qty) > 0 || (editing && editing.production_id === b.production_id))
       .map((b) => ({

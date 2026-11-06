@@ -139,7 +139,7 @@ function ProductionPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  const set = (p: Values) => setValues((v) => ({ ...v, ...p }));
+  const set = (p: Values) => setValues((v: Values) => ({ ...v, ...p }));
   const rows = (list.data ?? []).filter((r) =>
     `${r.product?.name} ${r.customer?.name ?? ""} ${r.batch_no ?? ""} ${r.operator_name ?? ""}`
       .toLowerCase()
