@@ -30,9 +30,12 @@ function Account() {
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!me.data) return;
+    if (!me.data) return undefined;
     const { error } = await supabase.from("profiles").update({ name, mobile }).eq("id", me.data.user.id);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Profile saved");
     qc.invalidateQueries({ queryKey: ["me"] });
   }
@@ -40,7 +43,10 @@ function Account() {
   async function changePw(e: React.FormEvent) {
     e.preventDefault();
     const { error } = await supabase.auth.updateUser({ password: pw, current_password: current } as never);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success("Password changed");
     setPw("");
     setCurrent("");

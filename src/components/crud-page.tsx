@@ -37,8 +37,8 @@ import { useMe } from "@/hooks/use-me";
 import { downloadCsv } from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export type Row = Record<string, any>;
-export type Values = Record<string, any>;
+export type Row = any;
+export type Values = any;
 export type Option = { value: string; label: string; data?: Row };
 
 export type Field = {
@@ -171,7 +171,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
     <>
       <PageHeader
         title={config.title}
-        description={config.description}
+        {...(config.description ? { description: config.description } : {})}
         actions={
           <>
             {config.exportRow && (
@@ -346,7 +346,7 @@ export function FieldInput({
       {f.type === "select" ? (
         <Select
           value={v == null ? "" : String(v)}
-          disabled={locked}
+          disabled={!!locked}
           onValueChange={(val) => {
             set({ [f.name]: val });
             f.onPick?.(
