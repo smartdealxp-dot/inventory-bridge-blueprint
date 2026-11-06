@@ -45,8 +45,8 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
   --shadow-panel: var(--shadow-panel);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -70,8 +70,8 @@
 
 :root {
   --radius: 0.375rem;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --app-font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --app-font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --background: oklch(0.975 0.006 85);
   --foreground: oklch(0.22 0.02 255);
   --card: oklch(0.995 0.003 85);
@@ -154,10 +154,10 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-sans);
+    font-family: var(--app-font-sans);
   }
   .num {
-    font-family: var(--font-mono);
+    font-family: var(--app-font-mono);
     font-variant-numeric: tabular-nums;
   }
 }
