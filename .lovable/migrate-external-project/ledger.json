@@ -1,0 +1,16 @@
+{
+  "source": "code-archive (inventory-core Express/MySQL API + inventory-ui React/MUI)",
+  "capabilities": [
+    {"capability": "code: inventory screens (dashboard, products, suppliers, customers, purchases, purchase returns, production, sales, sales returns, reports, analysis, users)", "source": "inventory-ui/src + inventory-core/Models", "outcome": "migrate", "status": "in_progress", "next_action": "Rebuild as TanStack routes"},
+    {"capability": "schema", "source": "inventory-core/Db_changes/*.sql + new-release", "outcome": "migrate", "status": "in_progress", "next_action": "Recreate in Lovable Cloud"},
+    {"capability": "records", "source": "SQL INSERT dumps in Db_changes (not CSV/JSON, could not be filtered)", "outcome": "migrate", "status": "pending", "next_action": "Ask user for per-table CSV exports from MySQL"},
+    {"capability": "auth identities", "source": "user_master (bcrypt passwords, JWT)", "outcome": "migrate", "status": "pending", "next_action": "Replace with Lovable auth; import users from CSV export (email, name, role) with first-login password setup"},
+    {"capability": "authorization", "source": "roles Admin / Store manager / User; Admin-only writes", "outcome": "migrate", "status": "in_progress", "next_action": "user_roles table + RLS"},
+    {"capability": "password reset via OTP email (nodemailer)", "source": "AuthController sendOtp/verifyOtp", "outcome": "replace with Lovable auth password reset", "status": "in_progress", "next_action": "Built-in reset email"},
+    {"capability": "profile image uploads", "source": "multer/sharp USER_IMAGE dir", "outcome": "migrate to Cloud storage", "status": "pending", "next_action": "Existing image files not in archive; request if needed"},
+    {"capability": "excel/pdf export of reports", "source": "exceljs/jspdf in UI", "outcome": "migrate", "status": "in_progress", "next_action": "CSV export on report pages"},
+    {"capability": "public endpoints / webhooks / schedules", "source": "/public, /health-check only", "outcome": "not needed", "status": "verified", "next_action": "none"},
+    {"capability": "secrets", "source": "DB_*, JWT_SECRET, EMAIL, PASSWORD", "outcome": "not needed after replacement", "status": "verified", "next_action": "none"},
+    {"capability": "verification", "source": "-", "outcome": "verify", "status": "pending", "next_action": "Run flows after build"}
+  ]
+}
