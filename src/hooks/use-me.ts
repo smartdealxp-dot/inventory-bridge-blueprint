@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { getStoredUser, getToken, roleFromApi } from "@/lib/api";
 
 export type AppRole = "admin" | "store_manager" | "user";
 
@@ -13,21 +13,17 @@ export function useMe() {
   return useQuery({
     queryKey: ["me"],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
-      const [{ data: roles }, { data: profile }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", u.user.id),
-        supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
-      ]);
-      const list = (roles ?? []).map((r) => r.role as AppRole);
+      const u = getStoredUser();
+      if (!u || !getToken()) return null;
+      const role = roleFromApi(u.role);
       return {
-        user: u.user,
-        profile,
-        roles: list,
-        isAdmin: list.includes("admin"),
-        canManage: list.includes("admin") || list.includes("store_manager"),
+        user: u,
+        profile: { name: u.name, mobile: u.mobile ?? "" },
+        roles: [role] as AppRole[],
+        isAdmin: role === "admin",
+        canManage: role !== "user",
       };
     },
-    staleTime: 60_000,
+    staleTime: Infinity,
   });
 }
