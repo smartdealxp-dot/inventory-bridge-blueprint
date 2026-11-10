@@ -2,7 +2,6 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,7 +58,14 @@ export type Column = {
   num?: boolean;
 };
 
+export type DataSource = {
+  list: () => Promise<Row[]>;
+  save: (payload: Row, editing: Row | null) => Promise<unknown>;
+  remove: (row: Row) => Promise<unknown>;
+};
+
 export type CrudConfig = {
+  source: DataSource;
   title: string;
   description?: string;
   table: string;
@@ -78,25 +84,15 @@ export type CrudConfig = {
   toolbar?: (q: Values, setQ: (v: Values) => void) => ReactNode;
 };
 
-export function useTable(table: string, select = "*") {
-  return useQuery({
-    queryKey: [table, select],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from(table)
-        .select(select)
-        .order("id", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Row[];
-    },
-  });
+export function useTable(key: string, list: () => Promise<Row[]>) {
+  return useQuery({ queryKey: [key], queryFn: list });
 }
 
 export function CrudPage({ config }: { config: CrudConfig }) {
   const qc = useQueryClient();
   const me = useMe();
   const isAdmin = !!me.data?.isAdmin;
-  const list = useTable(config.table, config.select);
+  const list = useTable(config.table, config.source.list);
   const lk = useQuery({
     queryKey: ["lookups", config.lookups?.key ?? "none"],
     queryFn: () => (config.lookups ? config.lookups.load() : Promise.resolve({})),
@@ -126,11 +122,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   const save = useMutation({
     mutationFn: async () => {
       const payload = config.toRow(values, lk.data);
-      const t = (supabase as any).from(config.table);
-      const { error } = editing
-        ? await t.update(payload).eq("id", editing.id)
-        : await t.insert(payload);
-      if (error) throw error;
+      await config.source.save(payload, editing);
     },
     onSuccess: () => {
       toast.success(`${config.noun} ${editing ? "updated" : "added"}`);
@@ -142,8 +134,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
 
   const remove = useMutation({
     mutationFn: async (row: Row) => {
-      const { error } = await (supabase as any).from(config.table).delete().eq("id", row.id);
-      if (error) throw error;
+      await config.source.remove(row);
     },
     onSuccess: () => {
       toast.success(`${config.noun} deleted`);
