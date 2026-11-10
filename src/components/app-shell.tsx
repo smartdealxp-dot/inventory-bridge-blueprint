@@ -17,7 +17,7 @@ import {
   Users,
   Receipt,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { clearSession } from "@/lib/api";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
 
 type NavItem = { to: string; label: string; icon: typeof Boxes; roles?: AppRole[] };
@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    clearSession();
     navigate({ to: "/auth", replace: true });
   }
 
@@ -109,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="border-t border-sidebar-border p-3">
           <Link to="/account" className="block rounded px-2 py-1.5 hover:bg-sidebar-accent">
             <div className="truncate text-sm text-sidebar-accent-foreground">
-              {me.data?.profile?.name ?? me.data?.user.email}
+              {me.data?.user.name ?? me.data?.user.email}
             </div>
             <div className="text-xs opacity-60">{roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet"}</div>
           </Link>
