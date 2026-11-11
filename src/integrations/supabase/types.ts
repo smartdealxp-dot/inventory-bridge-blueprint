@@ -775,6 +775,7 @@ export type Database = {
       }
     }
     Functions: {
+      create_production: { Args: { materials: Json; p: Json }; Returns: number }
       has_any_role: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
         Args: {

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getApiUrl, login, setApiUrl } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
 
 type Search = { redirect?: string | undefined };
 
@@ -31,7 +31,7 @@ function safePath(p?: string) {
   if (!p) return "/dashboard";
   try {
     const u = new URL(p, window.location.origin);
-    return u.origin === window.location.origin ? u.pathname + u.search : "/dashboard";
+    return u.origin === window.location.origin && u.pathname !== "/auth" ? u.pathname + u.search : "/dashboard";
   } catch {
     return "/dashboard";
   }
@@ -41,23 +41,36 @@ function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [apiUrl, setUrl] = useState("");
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setUrl(getApiUrl()), []);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) navigate({ to: safePath(search.redirect), replace: true });
+    });
+  }, [navigate, search.redirect]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      setApiUrl(apiUrl);
-      await login(email, password);
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        toast.success("Check your email for a reset link.");
+        setMode("signin");
+        return;
+      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(/invalid/i.test(error.message) ? "Wrong email or password." : error.message);
       qc.clear();
-      navigate({ to: safePath(search.redirect) });
+      navigate({ to: safePath(search.redirect), replace: true });
     } catch (err) {
-      toast.error((err as Error).message || "Could not reach the server");
+      toast.error((err as Error).message || "Could not sign in");
     } finally {
       setBusy(false);
     }
@@ -75,36 +88,48 @@ function AuthPage() {
         <h1 className="max-w-md text-4xl font-bold leading-tight text-sidebar-accent-foreground">
           From raw lot to finished batch — every unit accounted for.
         </h1>
-        <p className="text-xs opacity-50">Connected to your own inventory server</p>
+        <p className="text-xs opacity-50">Inventory · Production · Sales</p>
       </div>
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <div>
-            <h2 className="text-2xl font-bold">Sign in</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Use the same email and password as your current system.</p>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="api">Server address</Label>
-            <Input
-              id="api"
-              type="url"
-              placeholder="https://api.yourcompany.com"
-              value={apiUrl}
-              onChange={(e) => setUrl(e.target.value)}
-              required
-            />
+            <h2 className="text-2xl font-bold">{mode === "signin" ? "Sign in" : "Reset password"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {mode === "signin"
+                ? "Accounts are created by your admin."
+                : "We'll email you a link to set a new password."}
+            </p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="password">Password</Label>
-            <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </div>
+          {mode === "signin" && (
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setMode("forgot")}>
+                  Forgot password?
+                </button>
+              </div>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+          )}
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Send reset link"}
           </Button>
+          {mode === "forgot" && (
+            <button type="button" className="w-full text-sm text-muted-foreground hover:underline" onClick={() => setMode("signin")}>
+              Back to sign in
+            </button>
+          )}
         </form>
       </div>
     </div>

@@ -3,21 +3,13 @@ import { CrudPage, n, s, type CrudConfig } from "@/components/crud-page";
 import { Badge } from "@/components/ui/badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
-import { api, listAll } from "@/lib/api";
+import { tableSource } from "@/lib/db";
 
 const config: CrudConfig = {
   title: "Products",
   description: "Raw materials you purchase and finished goods you produce and sell.",
   table: "products",
-  source: {
-    list: () => listAll("/product/products"),
-    save: (p, editing) =>
-      api(editing ? `/product/product/${editing.id}` : "/product/product", {
-        method: "POST",
-        body: editing ? { ...p, id: editing.id } : p,
-      }),
-    remove: (r) => api(`/product/product/${r.id}`, { method: "DELETE" }),
-  },
+  source: tableSource("products"),
   noun: "Product",
   columns: [
     { label: "Name", render: (r) => <span className="font-medium">{r.name}</span> },
@@ -59,7 +51,7 @@ const config: CrudConfig = {
     unit: s(v.unit),
     price: n(v.price) ?? 0,
     qty: n(v.qty) ?? 0,
-    status: v.status ? 1 : 0,
+    status: !!v.status,
     description: s(v.description),
   }),
   searchText: (r) => `${r.name} ${r.description ?? ""}`,

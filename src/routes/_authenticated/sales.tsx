@@ -1,8 +1,95 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PendingModule } from "@/components/pending-module";
+import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
+import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
+import { rowsOf, tableSource, toOptions } from "@/lib/db";
+
+const config: CrudConfig = {
+  title: "Sales",
+  description: "Finished goods sold from production batches.",
+  table: "sales",
+  source: tableSource("sales", "*, customer:customers(name), product:products(name), batch:productions(batch_no)"),
+  noun: "Sale",
+  invalidate: ["productions", "dashboard"],
+  lookups: {
+    key: "sales",
+    load: async () => {
+      const [batches, products, customers] = await Promise.all([
+        rowsOf("production_stock", "*", (q) => q.order("production_id", { ascending: false })),
+        rowsOf("products", "id,name,price"),
+        rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
+      ]);
+      const pm = new Map(products.map((p) => [p.id, p]));
+      return {
+        customers: toOptions(customers, (r) => r.name),
+        batches: batches.map((b) => ({
+          value: String(b.production_id),
+          label: `${b.batch_no ?? "No batch"} · ${pm.get(b.product_id)?.name} (${qty(b.available_qty)} left)`,
+          data: { ...b, price: pm.get(b.product_id)?.price },
+        })),
+      };
+    },
+  },
+  columns: [
+    { label: "Date", render: (r) => r.sale_date ?? r.created_at?.slice(0, 10) },
+    { label: "Invoice", render: (r) => <span className="num">{r.invoice_no ?? "—"}</span> },
+    { label: "Customer", render: (r) => <span className="font-medium">{r.customer?.name}</span> },
+    { label: "Product", render: (r) => r.product?.name },
+    { label: "Batch", render: (r) => <span className="num">{r.batch?.batch_no ?? "—"}</span> },
+    { label: "Qty", num: true, render: (r) => `${qty(r.qty)} ${r.unit ?? ""}` },
+    { label: "Rate", num: true, render: (r) => money(r.price) },
+    { label: "Amount", num: true, render: (r) => money(Number(r.qty) * Number(r.price)) },
+  ],
+  defaults: { sale_date: new Date().toISOString().slice(0, 10) },
+  fields: (lk, editing) => [
+    { name: "customer_id", label: "Customer", type: "select", required: true, options: lk.customers ?? [] },
+    {
+      name: "production_id",
+      label: "Production batch",
+      type: "select",
+      required: true,
+      lockedOnEdit: true,
+      options: (lk.batches ?? []).filter((o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0),
+      onPick: (o, set, v) =>
+        set({ _available: o?.data?.available_qty, product_id: o?.data?.product_id, unit: o?.data?.unit, price: v.price || o?.data?.price || "" }),
+      hint: (v) => (v._available != null ? `${qty(v._available)} ${v.unit ?? ""} available in this batch` : null),
+    },
+    { name: "invoice_no", label: "Invoice no.", type: "text" },
+    { name: "sale_date", label: "Sale date", type: "date" },
+    { name: "qty", label: "Quantity", type: "number", required: true },
+    { name: "price", label: "Rate per unit", type: "number" },
+    { name: "sales_name", label: "Sales person", type: "text" },
+    { name: "description", label: "Notes", type: "textarea" },
+  ],
+  toForm: (r) => ({ ...r, customer_id: String(r.customer_id), production_id: String(r.production_id) }),
+  toRow: (v) => ({
+    customer_id: id(v.customer_id),
+    production_id: id(v.production_id),
+    product_id: id(v.product_id),
+    invoice_no: s(v.invoice_no),
+    sale_date: s(v.sale_date),
+    qty: n(v.qty),
+    unit: s(v.unit),
+    price: n(v.price) ?? 0,
+    sales_name: s(v.sales_name),
+    description: s(v.description),
+    status: true,
+  }),
+  searchText: (r) => `${r.invoice_no ?? ""} ${r.customer?.name ?? ""} ${r.product?.name ?? ""} ${r.batch?.batch_no ?? ""}`,
+  exportRow: (r) => ({
+    date: r.sale_date,
+    invoice: r.invoice_no,
+    customer: r.customer?.name,
+    product: r.product?.name,
+    batch: r.batch?.batch_no,
+    qty: r.qty,
+    unit: r.unit,
+    rate: r.price,
+    amount: Number(r.qty) * Number(r.price),
+  }),
+};
 
 export const Route = createFileRoute("/_authenticated/sales")({
   head: () => pageHead("Sales", "Finished goods sold from production batches."),
-  component: () => <PendingModule title="Sales" description="Finished goods sold from production batches." endpoints={['GET /sales/sales-list', 'POST /sales/sales', 'DELETE /sales/sales/:id']} />,
+  component: () => <CrudPage config={config} />,
 });
