@@ -17,7 +17,7 @@ import {
   Users,
   Receipt,
 } from "lucide-react";
-import { clearSession } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
 
 type NavItem = { to: string; label: string; icon: typeof Boxes; roles?: AppRole[] };
@@ -62,8 +62,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await qc.cancelQueries();
+    await supabase.auth.signOut();
     qc.clear();
-    clearSession();
     navigate({ to: "/auth", replace: true });
   }
 
