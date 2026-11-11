@@ -34,7 +34,7 @@ function Account() {
     e.preventDefault();
     if (!me.data) return;
     const { error } = await supabase.from("profiles").update({ name, mobile }).eq("id", me.data.user.id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Profile saved");
     qc.invalidateQueries({ queryKey: ["me"] });
   }
@@ -43,9 +43,9 @@ function Account() {
     e.preventDefault();
     if (!me.data) return;
     const check = await supabase.auth.signInWithPassword({ email: me.data.user.email, password: current });
-    if (check.error) return toast.error("Current password is wrong");
+    if (check.error) { toast.error("Current password is wrong"); return; }
     const { error } = await supabase.auth.updateUser({ password: pw, current_password: current } as { password: string });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Password changed");
     setPw("");
     setCurrent("");

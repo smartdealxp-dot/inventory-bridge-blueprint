@@ -190,7 +190,10 @@ function ProductionPage() {
                         variant="ghost"
                         aria-label="Delete batch"
                         onClick={() => {
-                          if (Number(r.stock?.sold_qty) > 0) return toast.error("This batch has sales — delete those first.");
+                          if (Number(r.stock?.sold_qty) > 0) {
+                            toast.error("This batch has sales — delete those first.");
+                            return;
+                          }
                           if (confirm(`Delete batch ${r.batch_no ?? r.id}? Raw material goes back to its lots.`)) remove.mutate(r.id);
                         }}
                       >
