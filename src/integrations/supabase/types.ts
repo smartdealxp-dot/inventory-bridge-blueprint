@@ -14,15 +14,62 @@ export type Database = {
   }
   public: {
     Tables: {
+      company_settings: {
+        Row: {
+          address: string | null
+          bank_details: string | null
+          email: string | null
+          gst_prefix: string
+          gstin: string | null
+          id: number
+          name: string
+          non_gst_prefix: string
+          phone: string | null
+          state: string | null
+          terms: string | null
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          bank_details?: string | null
+          email?: string | null
+          gst_prefix?: string
+          gstin?: string | null
+          id?: number
+          name?: string
+          non_gst_prefix?: string
+          phone?: string | null
+          state?: string | null
+          terms?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          bank_details?: string | null
+          email?: string | null
+          gst_prefix?: string
+          gstin?: string | null
+          id?: number
+          name?: string
+          non_gst_prefix?: string
+          phone?: string | null
+          state?: string | null
+          terms?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           address: string | null
           contact: string | null
           created_at: string
+          email: string | null
           gstin: string | null
           id: number
           location: string | null
           name: string
+          state: string | null
           status: boolean
           v_code: string | null
         }
@@ -30,10 +77,12 @@ export type Database = {
           address?: string | null
           contact?: string | null
           created_at?: string
+          email?: string | null
           gstin?: string | null
           id?: number
           location?: string | null
           name: string
+          state?: string | null
           status?: boolean
           v_code?: string | null
         }
@@ -41,10 +90,12 @@ export type Database = {
           address?: string | null
           contact?: string | null
           created_at?: string
+          email?: string | null
           gstin?: string | null
           id?: number
           location?: string | null
           name?: string
+          state?: string | null
           status?: boolean
           v_code?: string | null
         }
@@ -70,6 +121,207 @@ export type Database = {
           status?: boolean
         }
         Relationships: []
+      }
+      invoice_counters: {
+        Row: {
+          fy: string
+          invoice_type: string
+          last_no: number
+        }
+        Insert: {
+          fy: string
+          invoice_type: string
+          last_no?: number
+        }
+        Update: {
+          fy?: string
+          invoice_type?: string
+          last_no?: number
+        }
+        Relationships: []
+      }
+      invoice_items: {
+        Row: {
+          amount: number
+          barcode: string | null
+          cgst: number
+          description: string
+          discount: number
+          discount_pct: number
+          gross: number
+          gst_rate: number
+          hsn_code: string | null
+          id: number
+          igst: number
+          invoice_id: number
+          line_no: number
+          product_id: number | null
+          qty: number
+          rate: number
+          sgst: number
+          taxable: number
+          unit: string | null
+        }
+        Insert: {
+          amount?: number
+          barcode?: string | null
+          cgst?: number
+          description: string
+          discount?: number
+          discount_pct?: number
+          gross?: number
+          gst_rate?: number
+          hsn_code?: string | null
+          id?: never
+          igst?: number
+          invoice_id: number
+          line_no?: number
+          product_id?: number | null
+          qty: number
+          rate?: number
+          sgst?: number
+          taxable?: number
+          unit?: string | null
+        }
+        Update: {
+          amount?: number
+          barcode?: string | null
+          cgst?: number
+          description?: string
+          discount?: number
+          discount_pct?: number
+          gross?: number
+          gst_rate?: number
+          hsn_code?: string | null
+          id?: never
+          igst?: number
+          invoice_id?: number
+          line_no?: number
+          product_id?: number | null
+          qty?: number
+          rate?: number
+          sgst?: number
+          taxable?: number
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_items_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "invoice_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          cgst_total: number
+          created_at: string
+          created_by: string | null
+          customer_id: number | null
+          discount_total: number
+          grand_total: number
+          id: number
+          igst_total: number
+          invoice_date: string
+          invoice_no: string
+          invoice_type: string
+          notes: string | null
+          party_address: string | null
+          party_contact: string | null
+          party_email: string | null
+          party_gstin: string | null
+          party_name: string
+          party_state: string | null
+          place_of_supply: string | null
+          reduce_stock: boolean
+          round_off: number
+          sgst_total: number
+          shipping_address: string | null
+          subtotal: number
+          tax_mode: string
+          taxable_total: number
+        }
+        Insert: {
+          cgst_total?: number
+          created_at?: string
+          created_by?: string | null
+          customer_id?: number | null
+          discount_total?: number
+          grand_total?: number
+          id?: never
+          igst_total?: number
+          invoice_date?: string
+          invoice_no: string
+          invoice_type: string
+          notes?: string | null
+          party_address?: string | null
+          party_contact?: string | null
+          party_email?: string | null
+          party_gstin?: string | null
+          party_name: string
+          party_state?: string | null
+          place_of_supply?: string | null
+          reduce_stock?: boolean
+          round_off?: number
+          sgst_total?: number
+          shipping_address?: string | null
+          subtotal?: number
+          tax_mode?: string
+          taxable_total?: number
+        }
+        Update: {
+          cgst_total?: number
+          created_at?: string
+          created_by?: string | null
+          customer_id?: number | null
+          discount_total?: number
+          grand_total?: number
+          id?: never
+          igst_total?: number
+          invoice_date?: string
+          invoice_no?: string
+          invoice_type?: string
+          notes?: string | null
+          party_address?: string | null
+          party_contact?: string | null
+          party_email?: string | null
+          party_gstin?: string | null
+          party_name?: string
+          party_state?: string | null
+          place_of_supply?: string | null
+          reduce_stock?: boolean
+          round_off?: number
+          sgst_total?: number
+          shipping_address?: string | null
+          subtotal?: number
+          tax_mode?: string
+          taxable_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       production_materials: {
         Row: {
@@ -115,6 +367,13 @@ export type Database = {
           used_qty?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "production_materials_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
           {
             foreignKeyName: "production_materials_product_id_fkey"
             columns: ["product_id"]
@@ -211,6 +470,13 @@ export type Database = {
             foreignKeyName: "productions_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "productions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -218,8 +484,11 @@ export type Database = {
       }
       products: {
         Row: {
+          barcode: string | null
           created_at: string
           description: string | null
+          gst_rate: number
+          hsn_code: string | null
           id: number
           name: string
           price: number
@@ -229,8 +498,11 @@ export type Database = {
           unit: string | null
         }
         Insert: {
+          barcode?: string | null
           created_at?: string
           description?: string | null
+          gst_rate?: number
+          hsn_code?: string | null
           id?: number
           name: string
           price?: number
@@ -240,8 +512,11 @@ export type Database = {
           unit?: string | null
         }
         Update: {
+          barcode?: string | null
           created_at?: string
           description?: string | null
+          gst_rate?: number
+          hsn_code?: string | null
           id?: number
           name?: string
           price?: number
@@ -344,6 +619,13 @@ export type Database = {
             foreignKeyName: "purchase_returns_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "purchase_returns_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -424,6 +706,13 @@ export type Database = {
             foreignKeyName: "purchases_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "purchases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -489,6 +778,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "sales_product_id_fkey"
@@ -574,6 +870,13 @@ export type Database = {
             foreignKeyName: "sales_returns_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "sales_returns_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -596,6 +899,61 @@ export type Database = {
             columns: ["sale_id"]
             isOneToOne: false
             referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: number
+          invoice_id: number | null
+          kind: string
+          note: string | null
+          product_id: number
+          qty_change: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          invoice_id?: number | null
+          kind: string
+          note?: string | null
+          product_id: number
+          qty_change: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          invoice_id?: number | null
+          kind?: string
+          note?: string | null
+          product_id?: number
+          qty_change?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_movements_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "stock_movements_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
         ]
@@ -656,6 +1014,21 @@ export type Database = {
       }
     }
     Views: {
+      product_stock: {
+        Row: {
+          current_qty: number | null
+          product_id: number | null
+        }
+        Insert: {
+          current_qty?: never
+          product_id?: number | null
+        }
+        Update: {
+          current_qty?: never
+          product_id?: number | null
+        }
+        Relationships: []
+      }
       production_stock: {
         Row: {
           available_qty: number | null
@@ -700,6 +1073,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "productions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "productions_product_id_fkey"
@@ -761,6 +1141,13 @@ export type Database = {
             foreignKeyName: "purchases_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "purchases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
@@ -775,7 +1162,23 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage: { Args: { _user_id: string }; Returns: boolean }
+      create_invoice: { Args: { inv: Json; items: Json }; Returns: number }
       create_production: { Args: { materials: Json; p: Json }; Returns: number }
+      find_product_by_barcode: {
+        Args: { _code: string }
+        Returns: {
+          barcode: string
+          current_qty: number
+          gst_rate: number
+          hsn_code: string
+          id: number
+          name: string
+          price: number
+          type: string
+          unit: string
+        }[]
+      }
       has_any_role: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
         Args: {
