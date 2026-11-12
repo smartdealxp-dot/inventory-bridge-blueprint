@@ -1,0 +1,187 @@
+import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDownToLine, ArrowUpFromLine, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader, Panel } from "@/components/app-shell";
+import { ScanBox } from "@/components/scan-box";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useMe } from "@/hooks/use-me";
+import { must, rowsOf } from "@/lib/db";
+import { scanChange } from "@/lib/barcode";
+import { qty } from "@/lib/stock";
+import { pageHead } from "@/lib/meta";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated/scan")({
+  head: () => pageHead("Barcode stock", "Scan barcodes to add or remove stock."),
+  component: ScanPage,
+});
+
+type Found = { id: number; name: string; unit: string | null; barcode: string; current_qty: number };
+
+function ScanPage() {
+  const qc = useQueryClient();
+  const me = useMe();
+  const [mode, setMode] = useState<"in" | "out">("in");
+  const [step, setStep] = useState("1");
+  const [note, setNote] = useState("");
+  const [last, setLast] = useState<{ product: Found; change: number; after: number } | null>(null);
+
+  const recent = useQuery({
+    queryKey: ["stock", "scans"],
+    queryFn: () =>
+      rowsOf("stock_movements", "*, product:products(name,unit,barcode)", (q) =>
+        q.in("kind", ["scan_in", "scan_out"]).order("id", { ascending: false }).limit(30),
+      ),
+  });
+
+  const scan = useMutation({
+    mutationFn: async (code: string) => {
+      const found = must(await supabase.rpc("find_product_by_barcode", { _code: code })) as Found[];
+      const product = found?.[0];
+      if (!product) throw new Error(`No product has barcode ${code}`);
+      const change = scanChange(mode, step);
+      if (!change) throw new Error("Quantity per scan must be more than zero");
+      must(
+        await supabase.from("stock_movements").insert({
+          product_id: product.id,
+          qty_change: change,
+          kind: mode === "in" ? "scan_in" : "scan_out",
+          note: note.trim() || null,
+        }),
+      );
+      return { product, change, after: Number(product.current_qty) + change };
+    },
+    onSuccess: (r) => {
+      setLast(r);
+      toast.success(`${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} → ${qty(r.after)} in stock`);
+      ["stock", "products", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    },
+    onError: (e: Error) => {
+      navigator.vibrate?.([60, 60, 60]);
+      toast.error(e.message);
+    },
+  });
+
+  const undo = useMutation({
+    mutationFn: async (id: number) => must(await supabase.from("stock_movements").delete().eq("id", id)),
+    onSuccess: () => {
+      toast.success("Scan undone");
+      ["stock", "products", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  if (me.data && !me.data.canManage) {
+    return <Panel className="p-8 text-center text-sm text-muted-foreground">Only admins and store managers can change stock.</Panel>;
+  }
+
+  return (
+    <>
+      <PageHeader title="Barcode stock" description="Use a USB / Bluetooth scanner or the phone camera. Every scan updates stock straight away." />
+      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <Panel className="space-y-5 p-5">
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              size="lg"
+              variant={mode === "in" ? "default" : "outline"}
+              className={mode === "in" ? "bg-success text-success-foreground hover:bg-success/90" : ""}
+              onClick={() => setMode("in")}
+            >
+              <ArrowDownToLine className="size-4" /> Stock in (+)
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              variant={mode === "out" ? "destructive" : "outline"}
+              onClick={() => setMode("out")}
+            >
+              <ArrowUpFromLine className="size-4" /> Stock out (−)
+            </Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[140px_1fr]">
+            <div className="grid gap-1.5">
+              <Label htmlFor="step">Qty per scan</Label>
+              <Input id="step" type="number" min="0" step="any" value={step} onChange={(e) => setStep(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="note">Note (optional)</Label>
+              <Input id="note" placeholder="e.g. Godown 2, damaged, counted" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label>Scan barcode</Label>
+            <ScanBox onScan={(c) => scan.mutate(c)} busy={scan.isPending} />
+            <p className="text-xs text-muted-foreground">
+              Scanner ready — just scan. Mode is <strong>{mode === "in" ? "adding" : "removing"}</strong> {qty(Number(step) || 0)} per scan.
+            </p>
+          </div>
+        </Panel>
+        <Panel className="p-5">
+          <div className="text-xs uppercase tracking-wider text-muted-foreground">Last scan</div>
+          {last ? (
+            <div className="mt-2 space-y-1">
+              <div className="text-lg font-semibold">{last.product.name}</div>
+              <div className="num text-xs text-muted-foreground">{last.product.barcode}</div>
+              <div className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}>
+                {last.change > 0 ? "+" : ""}
+                {qty(last.change)}
+              </div>
+              <div className="text-sm">
+                Now in stock: <span className="num font-semibold">{qty(last.after)} {last.product.unit ?? ""}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">Nothing scanned yet.</p>
+          )}
+        </Panel>
+      </div>
+
+      <Panel className="mt-4">
+        <div className="border-b p-3 text-sm font-semibold">Recent scans</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Time</th>
+                <th className="px-3 py-2 font-medium">Product</th>
+                <th className="px-3 py-2 font-medium">Barcode</th>
+                <th className="px-3 py-2 text-right font-medium">Change</th>
+                <th className="px-3 py-2 font-medium">Note</th>
+                <th className="w-16" />
+              </tr>
+            </thead>
+            <tbody>
+              {(recent.data ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">No scans yet.</td>
+                </tr>
+              )}
+              {(recent.data ?? []).map((m) => (
+                <tr key={m.id} className="border-b last:border-0">
+                  <td className="px-3 py-2 text-muted-foreground">{new Date(m.created_at).toLocaleString("en-IN")}</td>
+                  <td className="px-3 py-2 font-medium">{m.product?.name}</td>
+                  <td className="num px-3 py-2">{m.product?.barcode}</td>
+                  <td className={`num px-3 py-2 text-right ${Number(m.qty_change) > 0 ? "text-success" : "text-destructive"}`}>
+                    {Number(m.qty_change) > 0 ? "+" : ""}
+                    {qty(m.qty_change)} {m.product?.unit ?? ""}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">{m.note ?? ""}</td>
+                  <td className="px-2 py-1 text-right">
+                    <Button size="icon" variant="ghost" aria-label="Undo scan" onClick={() => undo.mutate(m.id)}>
+                      <Undo2 className="size-4" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </>
+  );
+}
