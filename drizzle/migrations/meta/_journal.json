@@ -15,6 +15,13 @@
       "when": 1794385205976,
       "tag": "0001_create_production_function",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794473167047,
+      "tag": "0002_barcodes_and_invoices",
+      "breakpoints": true
     }
   ]
 }
