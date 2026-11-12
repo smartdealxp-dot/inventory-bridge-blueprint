@@ -24,8 +24,9 @@ export const companyQuery = {
   queryFn: async () => must(await supabase.from("company_settings").select("*").eq("id", 1).maybeSingle()),
 };
 
-type F = Record<string, string>;
-const FIELDS = ["name", "gstin", "phone", "email", "address", "state", "bank_details", "terms", "gst_prefix", "non_gst_prefix"];
+const FIELDS = ["name", "gstin", "phone", "email", "address", "state", "bank_details", "terms", "gst_prefix", "non_gst_prefix"] as const;
+type Key = (typeof FIELDS)[number];
+type F = Partial<Record<Key, string>>;
 
 function BusinessPage() {
   const me = useMe();
@@ -33,9 +34,9 @@ function BusinessPage() {
   const c = useQuery(companyQuery);
   const [v, setV] = useState<F>({ gst_prefix: "INV", non_gst_prefix: "EST" });
   useEffect(() => {
-    if (c.data) setV(Object.fromEntries(FIELDS.map((k) => [k, String((c.data as Record<string, unknown>)[k] ?? "")])));
+    if (c.data) setV(Object.fromEntries(FIELDS.map((k) => [k, String((c.data as Record<string, unknown>)[k] ?? "")])) as F);
   }, [c.data]);
-  const set = (k: string, val: string) => setV((x) => ({ ...x, [k]: val }));
+  const set = (k: Key, val: string) => setV((x) => ({ ...x, [k]: val }));
   const isAdmin = !!me.data?.isAdmin;
 
   const save = useMutation({
@@ -59,7 +60,7 @@ function BusinessPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const field = (k: string, label: string, props: Record<string, unknown> = {}) => (
+  const field = (k: Key, label: string, props: Record<string, unknown> = {}) => (
     <div className="grid gap-1.5">
       <Label htmlFor={k}>{label}</Label>
       <Input id={k} value={v[k] ?? ""} disabled={!isAdmin} onChange={(e) => set(k, e.target.value)} {...props} />
