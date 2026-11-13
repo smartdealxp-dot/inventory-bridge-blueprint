@@ -43,3 +43,19 @@ describe("barcode scans", () => {
     expect(cleanScan("P00000012\r\n")).toBe("P00000012");
   });
 });
+
+import { addProductLine, blankLine } from "@/lib/invoice-lines";
+
+describe("invoice items from barcode", () => {
+  const p = { id: 7, name: "Soap", price: 40, gst_rate: 18, barcode: "P00000007", unit: "pcs" };
+  it("scanning a product adds it with its price and GST rate", () => {
+    const lines = addProductLine([blankLine()], p);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ product_id: 7, description: "Soap", rate: "40", gst_rate: "18", qty: "1" });
+  });
+  it("scanning the same product again adds 1 to its quantity", () => {
+    const lines = addProductLine(addProductLine([], p), p);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.qty).toBe("2");
+  });
+});

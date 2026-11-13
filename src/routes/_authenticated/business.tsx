@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
 import { must } from "@/lib/db";
+import { companyQuery } from "@/lib/company";
 import { INDIAN_STATES } from "@/lib/states";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,11 +19,6 @@ export const Route = createFileRoute("/_authenticated/business")({
   head: () => pageHead("Business details", "Your business name, GSTIN and address printed on invoices."),
   component: BusinessPage,
 });
-
-export const companyQuery = {
-  queryKey: ["company"],
-  queryFn: async () => must(await supabase.from("company_settings").select("*").eq("id", 1).maybeSingle()),
-};
 
 const FIELDS = ["name", "gstin", "phone", "email", "address", "state", "bank_details", "terms", "gst_prefix", "non_gst_prefix"] as const;
 type Key = (typeof FIELDS)[number];

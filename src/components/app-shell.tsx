@@ -16,6 +16,10 @@ import {
   UserCog,
   Users,
   Receipt,
+  ScanBarcode,
+  Barcode,
+  FileText,
+  Building2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
@@ -45,13 +49,27 @@ const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
+    section: "Billing & barcode",
+    items: [
+      { to: "/invoices", label: "Invoices", icon: FileText, roles: ALL },
+      { to: "/scan", label: "Barcode stock", icon: ScanBarcode, roles: MGR },
+      { to: "/barcodes", label: "Barcode labels", icon: Barcode, roles: MGR },
+    ],
+  },
+  {
     section: "Insight",
     items: [
       { to: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ALL },
       { to: "/analysis", label: "Analysis", icon: BarChart3, roles: ALL },
     ],
   },
-  { section: "Admin", items: [{ to: "/users", label: "Users", icon: UserCog, roles: ["admin"] }] },
+  {
+    section: "Admin",
+    items: [
+      { to: "/business", label: "Business details", icon: Building2, roles: ["admin"] },
+      { to: "/users", label: "Users", icon: UserCog, roles: ["admin"] },
+    ],
+  },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
