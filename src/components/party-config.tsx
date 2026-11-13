@@ -1,4 +1,4 @@
-import { s, type CrudConfig } from "@/components/crud-page";
+import { s, type CrudConfig, type Field } from "@/components/crud-page";
 import { tableSource } from "@/lib/db";
 import { INDIAN_STATES } from "@/lib/states";
 
@@ -21,7 +21,7 @@ export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
       { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
     ],
     defaults: { status: true },
-    fields: () => [
+    fields: (): Field[] => [
       { name: "name", label: "Name", type: "text", required: true },
       { name: code, label: kind === "suppliers" ? "Vendor code" : "Customer code", type: "text" },
       { name: "contact", label: "Contact", type: "text" },
@@ -31,7 +31,7 @@ export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
         ? ([
             { name: "state", label: "State (decides CGST+SGST or IGST)", type: "select", options: INDIAN_STATES.map((x) => ({ value: x, label: x })) },
             { name: "email", label: "Email", type: "text" },
-          ] as const)
+          ] satisfies Field[])
         : []),
       { name: "status", label: "Active", type: "switch" },
       { name: "address", label: "Address", type: "textarea" },
