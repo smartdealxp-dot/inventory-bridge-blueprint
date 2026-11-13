@@ -13,7 +13,7 @@ import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
 
-export const Route = createFileRoute("/_authenticated/invoices/")({
+export const Route = createFileRoute("/_authenticated/invoices/$id")({
   head: () => pageHead("Invoice", "View, print or download the invoice as PDF."),
   component: InvoicePage,
 });
