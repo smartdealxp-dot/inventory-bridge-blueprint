@@ -56,6 +56,6 @@ describe("invoice items from barcode", () => {
   it("scanning the same product again adds 1 to its quantity", () => {
     const lines = addProductLine(addProductLine([], p), p);
     expect(lines).toHaveLength(1);
-    expect(lines[0].qty).toBe("2");
+    expect(lines[0]?.qty).toBe("2");
   });
 });

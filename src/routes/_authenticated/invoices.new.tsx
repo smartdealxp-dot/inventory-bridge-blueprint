@@ -146,6 +146,7 @@ function NewInvoicePage() {
             .select("id")
             .single(),
         );
+        if (!c) throw new Error("Could not save the party");
         customerId = String(c.id);
       }
       const inv = {
