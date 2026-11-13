@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { tableSource } from "@/lib/db";
+import { GST_RATES } from "@/lib/states";
 
 const config: CrudConfig = {
   title: "Products",
@@ -21,12 +22,15 @@ const config: CrudConfig = {
         </Badge>
       ),
     },
+    { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
     { label: "Unit", render: (r) => r.unit ?? "—" },
     { label: "Opening qty", num: true, render: (r) => qty(r.qty) },
     { label: "Price", num: true, render: (r) => money(r.price) },
+    { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
   ],
-  defaults: { type: "purchase", status: true },
+  defaults: { type: "purchase", status: true, gst_rate: "0" },
+  toForm: (r) => ({ ...r, gst_rate: String(Number(r.gst_rate ?? 0)) }),
   fields: () => [
     { name: "name", label: "Name", type: "text", required: true },
     {
@@ -42,6 +46,14 @@ const config: CrudConfig = {
     { name: "unit", label: "Unit", type: "text" },
     { name: "price", label: "Price", type: "number" },
     { name: "qty", label: "Opening qty", type: "number" },
+    { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
+    { name: "hsn_code", label: "HSN / SAC code", type: "text" },
+    {
+      name: "gst_rate",
+      label: "GST rate",
+      type: "select",
+      options: GST_RATES.map((g) => ({ value: String(g), label: `${g}%` })),
+    },
     { name: "status", label: "Active", type: "switch" },
     { name: "description", label: "Description", type: "textarea" },
   ],
@@ -53,9 +65,12 @@ const config: CrudConfig = {
     qty: n(v.qty) ?? 0,
     status: !!v.status,
     description: s(v.description),
+    barcode: s(v.barcode),
+    hsn_code: s(v.hsn_code),
+    gst_rate: n(v.gst_rate) ?? 0,
   }),
-  searchText: (r) => `${r.name} ${r.description ?? ""}`,
-  exportRow: (r) => ({ name: r.name, type: r.type, unit: r.unit, qty: r.qty, price: r.price, status: r.status }),
+  searchText: (r) => `${r.name} ${r.barcode ?? ""} ${r.hsn_code ?? ""} ${r.description ?? ""}`,
+  exportRow: (r) => ({ name: r.name, type: r.type, barcode: r.barcode, hsn: r.hsn_code, gst_rate: r.gst_rate, unit: r.unit, qty: r.qty, price: r.price, status: r.status }),
 };
 
 export const Route = createFileRoute("/_authenticated/products")({

@@ -1,5 +1,6 @@
 import { s, type CrudConfig } from "@/components/crud-page";
 import { tableSource } from "@/lib/db";
+import { INDIAN_STATES } from "@/lib/states";
 
 export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
   const code = kind === "suppliers" ? "vendor_code" : "v_code";
@@ -26,6 +27,12 @@ export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
       { name: "contact", label: "Contact", type: "text" },
       { name: "gstin", label: "GSTIN", type: "text" },
       { name: "location", label: "Location", type: "text" },
+      ...(kind === "customers"
+        ? ([
+            { name: "state", label: "State (decides CGST+SGST or IGST)", type: "select", options: INDIAN_STATES.map((x) => ({ value: x, label: x })) },
+            { name: "email", label: "Email", type: "text" },
+          ] as const)
+        : []),
       { name: "status", label: "Active", type: "switch" },
       { name: "address", label: "Address", type: "textarea" },
     ],
@@ -37,6 +44,7 @@ export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
       location: s(v.location),
       address: s(v.address),
       status: !!v.status,
+      ...(kind === "customers" ? { state: s(v.state), email: s(v.email) } : {}),
     }),
     searchText: (r) => `${r.name} ${r[code] ?? ""} ${r.location ?? ""} ${r.gstin ?? ""}`,
     exportRow: (r) => ({
@@ -46,6 +54,7 @@ export function partyConfig(kind: "suppliers" | "customers"): CrudConfig {
       gstin: r.gstin,
       location: r.location,
       address: r.address,
+      ...(kind === "customers" ? { state: r.state, email: r.email } : {}),
     }),
   };
 }
