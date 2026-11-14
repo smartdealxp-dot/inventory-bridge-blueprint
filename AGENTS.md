@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Keep transaction form scanning, date filters, totals and pagination in CrudPage configuration so purchases, sales and returns share consistent behavior.
+- Keep client quantity and combined-lot validation in transaction-rules with focused tests; database stock checks remain authoritative.
+- Create products from barcode labels through LabelProductDialog and invalidate product/lookups caches so selections refresh without reloading.
