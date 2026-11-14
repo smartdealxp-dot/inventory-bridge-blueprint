@@ -17,6 +17,7 @@ import { LabelProductDialog } from "@/components/label-product-dialog";
 import { useMe } from "@/hooks/use-me";
 import { labelCount } from "@/lib/transaction-rules";
 import { toast } from "sonner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/barcodes")({
   head: () => pageHead("Barcode labels", "Generate and print barcode labels for products."),
@@ -74,7 +75,7 @@ function BarcodesPage() {
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input className="pl-8" placeholder="Search product or barcode…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <select aria-label="Product filter" className="h-9 rounded border bg-background px-2 text-sm" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All products</option><option value="active">Active products</option><option value="selected">Selected products</option></select>
+            <Select value={filter} onValueChange={setFilter}><SelectTrigger aria-label="Product filter" className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All products</SelectItem><SelectItem value="active">Active products</SelectItem><SelectItem value="selected">Selected products</SelectItem></SelectContent></Select>
             <Input type="number" min="0" max="500" aria-label="Bulk label count" className="w-20" value={bulkCount} onChange={(e) => setBulkCount(e.target.value)} />
             <Button size="sm" variant="outline" disabled={!list.length} onClick={() => setCounts((c) => ({ ...c, ...Object.fromEntries(list.map((p) => [p.id, labelCount(bulkCount)])) }))}>Select visible</Button>
             <Button size="icon" variant="ghost" aria-label="Clear labels" disabled={!labels.length} onClick={() => setCounts({})}><Trash2 className="size-4" /></Button>
@@ -116,7 +117,7 @@ function BarcodesPage() {
             </div>
             <div className="flex items-center gap-2"><Switch id="label-name" checked={showName} onCheckedChange={setShowName} /><Label htmlFor="label-name">Product name</Label></div>
             <div className="flex items-center gap-2"><Switch id="label-unit" checked={showUnit} onCheckedChange={setShowUnit} /><Label htmlFor="label-unit">Unit</Label></div>
-            <select aria-label="Label size" className="h-9 rounded border bg-background px-2 text-sm" value={size} onChange={(e) => setSize(e.target.value)}><option value="compact">Compact</option><option value="standard">Standard</option><option value="large">Large</option></select>
+            <Select value={size} onValueChange={setSize}><SelectTrigger aria-label="Label size" className="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="standard">Standard</SelectItem><SelectItem value="large">Large</SelectItem></SelectContent></Select>
             <div className="flex items-center gap-2">
               <Label htmlFor="cols">Labels per row</Label>
               <Input id="cols" type="number" min="1" max="6" className="w-16" value={cols} onChange={(e) => setCols(e.target.value)} />
