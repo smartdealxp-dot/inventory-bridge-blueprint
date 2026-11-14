@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { labelCount, materialError, quantityError } from "@/lib/transaction-rules";
+
+describe("transaction safeguards", () => {
+  it("requires positive finite quantities", () => {
+    expect(quantityError(0)).not.toBeNull();
+    expect(quantityError(-2)).not.toBeNull();
+    expect(quantityError(Infinity)).not.toBeNull();
+    expect(quantityError(0.5)).toBeNull();
+  });
+  it("rejects quantities beyond availability", () => {
+    expect(quantityError(11, 10)).not.toBeNull();
+    expect(quantityError(10, 10)).toBeNull();
+  });
+  it("uses whole label counts up to the existing 500 limit", () => {
+    expect(labelCount(2.9)).toBe(2);
+    expect(labelCount(501)).toBe(500);
+    expect(labelCount(-1)).toBe(0);
+    expect(labelCount(Infinity)).toBe(0);
+  });
+  it("checks combined usage of repeated lots", () => {
+    const lots = [{ value: "1", available: 10 }];
+    expect(materialError([{ purchase_id: "1", used_qty: "6" }, { purchase_id: "1", used_qty: "5" }], lots)).not.toBeNull();
+    expect(materialError([{ purchase_id: "1", used_qty: "6" }, { purchase_id: "1", used_qty: "4" }], lots)).toBeNull();
+  });
+  it("does not silently discard incomplete raw material entries", () => {
+    expect(materialError([{ purchase_id: "", used_qty: "5" }], [])).not.toBeNull();
+    expect(materialError([], [])).not.toBeNull();
+  });
+});

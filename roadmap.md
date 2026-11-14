@@ -1,5 +1,13 @@
 # Roadmap
 
+## Current upgrade
+- [ ] Advanced barcode labels: add products, scan-to-select, bulk counts, print options.
+- [ ] Purchases, purchase returns, sales and sales returns: scanner-assisted forms, validation, totals, date filters and pagination.
+- [ ] Production: scanner-assisted materials, combined lot checks and export.
+- [ ] Verify authenticated workflows and automated tests.
+
+## Earlier scope (Cloud replacement approved; historical MySQL import remains pending)
+
 - [x] Analyze existing project (React UI, Express API, MySQL schema, business logic)
 - [ ] Get plan approval: upgrade on existing Express + MySQL (no Cloud database migration)
 - [ ] Remove temporary QA test account from Cloud auth
