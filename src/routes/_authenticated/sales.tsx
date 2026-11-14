@@ -5,6 +5,7 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: { date: "sale_date", quantity: "qty", selection: "production_id", lookup: "batches", available: "available_qty" },
   title: "Sales",
   description: "Finished goods sold from production batches.",
   table: "sales",
@@ -15,8 +16,8 @@ const config: CrudConfig = {
     key: "sales",
     load: async () => {
       const [batches, products, customers] = await Promise.all([
-        rowsOf("production_stock", "*", (q) => q.order("production_id", { ascending: false })),
-        rowsOf("products", "id,name,price"),
+        rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true }).order("production_id", { ascending: true })),
+        rowsOf("products", "id,name,price,barcode"),
         rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
       ]);
       const pm = new Map(products.map((p) => [p.id, p]));
@@ -25,7 +26,7 @@ const config: CrudConfig = {
         batches: batches.map((b) => ({
           value: String(b.production_id),
           label: `${b.batch_no ?? "No batch"} · ${pm.get(b.product_id)?.name} (${qty(b.available_qty)} left)`,
-          data: { ...b, price: pm.get(b.product_id)?.price },
+          data: { ...b, price: pm.get(b.product_id)?.price, barcode: pm.get(b.product_id)?.barcode },
         })),
       };
     },
@@ -51,7 +52,7 @@ const config: CrudConfig = {
       lockedOnEdit: true,
       options: (lk.batches ?? []).filter((o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0),
       onPick: (o, set, v) =>
-        set({ _available: o?.data?.available_qty, product_id: o?.data?.product_id, unit: o?.data?.unit, price: v.price || o?.data?.price || "" }),
+        set({ _available: o?.data?.available_qty, product_id: o?.data?.product_id, unit: o?.data?.unit, price: o?.data?.price ?? "" }),
       hint: (v) => (v._available != null ? `${qty(v._available)} ${v.unit ?? ""} available in this batch` : null),
     },
     { name: "invoice_no", label: "Invoice no.", type: "text" },

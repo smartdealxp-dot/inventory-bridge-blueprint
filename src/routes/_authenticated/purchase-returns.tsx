@@ -5,6 +5,7 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: { date: "created_at", quantity: "return_qty", selection: "purchase_id", lookup: "lots", available: "available_qty" },
   title: "Purchase returns",
   description: "Raw material sent back to the supplier from a purchase lot.",
   table: "purchase_returns",
@@ -16,16 +17,17 @@ const config: CrudConfig = {
     load: async () => {
       const [lots, products, suppliers] = await Promise.all([
         rowsOf("purchase_stock", "*", (q) => q.order("purchase_id", { ascending: false })),
-        rowsOf("products", "id,name"),
-        rowsOf("suppliers", "id,name"),
+        rowsOf("products", "id,name,barcode"),
+        rowsOf("suppliers", "id,name,barcode"),
       ]);
       const pn = new Map(products.map((p) => [p.id, p.name]));
+      const barcodes = new Map(products.map((p) => [p.id, p.barcode]));
       const sn = new Map(suppliers.map((p) => [p.id, p.name]));
       return {
         lots: lots.map((l) => ({
           value: String(l.purchase_id),
           label: `${l.batch_no ?? "No lot"} · ${pn.get(l.product_id)} · ${sn.get(l.supplier_id)} (${qty(l.available_qty)} left)`,
-          data: l,
+          data: { ...l, barcode: barcodes.get(l.product_id) },
         })),
       };
     },
