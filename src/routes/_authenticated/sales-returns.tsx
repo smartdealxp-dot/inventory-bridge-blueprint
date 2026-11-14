@@ -5,6 +5,7 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, sumBy, tableSource } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: { date: "created_at", quantity: "return_qty", selection: "sale_id", lookup: "sales", available: "left" },
   title: "Sales returns",
   description: "Finished goods returned by customers — they go back into the batch.",
   table: "sales_returns",
@@ -16,7 +17,7 @@ const config: CrudConfig = {
     load: async () => {
       const sales = await rowsOf(
         "sales",
-        "*, customer:customers(name), product:products(name), sales_returns(return_qty)",
+        "*, customer:customers(name), product:products(name,barcode), sales_returns(return_qty)",
         (q) => q.order("id", { ascending: false }),
       );
       return {
@@ -25,7 +26,7 @@ const config: CrudConfig = {
           return {
             value: String(x.id),
             label: `${x.invoice_no ?? `Sale #${x.id}`} · ${x.customer?.name} · ${x.product?.name} (${qty(left)} returnable)`,
-            data: { ...x, left },
+            data: { ...x, left, barcode: x.product?.barcode },
           };
         }),
       };
