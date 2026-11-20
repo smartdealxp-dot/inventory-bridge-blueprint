@@ -1,6 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,8 +42,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { useMe } from "@/hooks/use-me";
-import { downloadCsv } from "@/lib/stock";
 import { ScanBox } from "@/components/scan-box";
+import { quantityError } from "@/lib/transaction-rules";
+import { downloadCsv } from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = any;
@@ -44,10 +54,9 @@ export type Option = { value: string; label: string; data?: Row };
 export type Field = {
   name: string;
   label: string;
-  type: "text" | "number" | "date" | "textarea" | "select" | "switch" | "scan";
+  type: "text" | "number" | "date" | "textarea" | "select" | "switch";
   required?: boolean;
   min?: number;
-  max?: number | ((values: Values) => number);
   options?: Option[];
   onPick?: (opt: Option | undefined, set: (patch: Values) => void, values: Values) => void;
   hint?: (values: Values) => ReactNode;
@@ -84,6 +93,13 @@ export type CrudConfig = {
   invalidate?: string[];
   exportRow?: (row: Row) => Row;
   extraFilter?: (row: Row, q: Values) => boolean;
+  transaction?: {
+    date: string;
+    quantity: string;
+    selection: string;
+    lookup: string;
+    available?: string;
+  };
   toolbar?: (q: Values, setQ: (v: Values) => void) => ReactNode;
 };
 
@@ -101,6 +117,10 @@ export function CrudPage({ config }: { config: CrudConfig }) {
     queryFn: () => (config.lookups ? config.lookups.load() : Promise.resolve({})),
   });
   const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  const [page, setPage] = useState(0);
+  const [formError, setFormError] = useState<string | null>(null);
   const [q, setQ] = useState<Values>({});
   const [editing, setEditing] = useState<Row | null>(null);
   const [open, setOpen] = useState(false);
@@ -112,9 +132,12 @@ export function CrudPage({ config }: { config: CrudConfig }) {
     return (list.data ?? []).filter(
       (r) =>
         (!s || config.searchText(r).toLowerCase().includes(s)) &&
-        (!config.extraFilter || config.extraFilter(r, q)),
+        (!config.extraFilter || config.extraFilter(r, q)) &&
+        (!config.transaction ||
+          ((!from || String(r[config.transaction.date] ?? r.created_at).slice(0, 10) >= from) &&
+            (!until || String(r[config.transaction.date] ?? r.created_at).slice(0, 10) <= until))),
     );
-  }, [list.data, search, q, config]);
+  }, [list.data, search, q, config, from, until]);
 
   const refresh = () => {
     [config.table, "lookups", "stock", ...(config.invalidate ?? [])].forEach((k) =>
@@ -124,6 +147,31 @@ export function CrudPage({ config }: { config: CrudConfig }) {
 
   const save = useMutation({
     mutationFn: async () => {
+      for (const field of config.fields(lk.data ?? {}, editing)) {
+        if (
+          field.required &&
+          (values[field.name] == null || String(values[field.name]).trim() === "")
+        )
+          throw new Error(`Choose or enter ${field.label.toLowerCase()}.`);
+        if (
+          field.type === "number" &&
+          values[field.name] !== "" &&
+          values[field.name] != null &&
+          (!Number.isFinite(Number(values[field.name])) || Number(values[field.name]) < 0)
+        )
+          throw new Error(`${field.label} must be a non-negative number.`);
+      }
+      if (config.transaction) {
+        const t = config.transaction;
+        const selected = lk.data?.[t.lookup]?.find(
+          (o: Option) => o.value === String(values[t.selection]),
+        );
+        const remaining = t.available
+          ? Number(selected?.data?.[t.available] ?? 0) + (editing ? Number(editing[t.quantity]) : 0)
+          : undefined;
+        const error = quantityError(values[t.quantity], remaining);
+        if (error) throw new Error(error);
+      }
       const payload = config.toRow(values, lk.data);
       await config.source.save(payload, editing);
     },
@@ -132,7 +180,10 @@ export function CrudPage({ config }: { config: CrudConfig }) {
       setOpen(false);
       refresh();
     },
-    onError: (e: any) => toast.error(e.message ?? "Could not save"),
+    onError: (e: any) => {
+      setFormError(e.message ?? "Could not save");
+      toast.error(e.message ?? "Could not save");
+    },
   });
 
   const remove = useMutation({
@@ -148,11 +199,18 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   });
 
   const openNew = () => {
+    setFormError(null);
     setEditing(null);
-    setValues({ ...(config.defaults ?? {}) });
+    setValues({
+      ...(config.defaults ?? {}),
+      ...(config.transaction && config.transaction.date !== "created_at"
+        ? { [config.transaction.date]: new Date().toISOString().slice(0, 10) }
+        : {}),
+    });
     setOpen(true);
   };
   const openEdit = (row: Row) => {
+    setFormError(null);
     setEditing(row);
     setValues(config.toForm ? config.toForm(row) : { ...row });
     setOpen(true);
@@ -171,7 +229,12 @@ export function CrudPage({ config }: { config: CrudConfig }) {
             {config.exportRow && (
               <Button
                 variant="outline"
-                onClick={() => downloadCsv(config.table, rows.map(config.exportRow!))}
+                onClick={() =>
+                  downloadCsv(
+                    config.table,
+                    rows.map((row) => config.exportRow?.(row)),
+                  )
+                }
                 disabled={!rows.length}
               >
                 <Download className="size-4" /> Export
@@ -193,9 +256,40 @@ export function CrudPage({ config }: { config: CrudConfig }) {
               className="pl-8"
               placeholder="Search…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
             />
           </div>
+          {config.transaction && (
+            <>
+              <Input
+                type="date"
+                aria-label="From date"
+                className="w-40"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(0);
+                }}
+              />
+              <Input
+                type="date"
+                aria-label="Until date"
+                className="w-40"
+                value={until}
+                min={from}
+                onChange={(e) => {
+                  setUntil(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </>
+          )}
+          <Button size="icon" variant="ghost" aria-label="Refresh records" onClick={refresh}>
+            <RefreshCw className="size-4" />
+          </Button>
           {config.toolbar?.(q, setQ)}
           <span className="ml-auto text-xs text-muted-foreground num">{rows.length} records</span>
         </div>
@@ -236,37 +330,73 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
-                  {config.columns.map((c) => (
-                    <td key={c.label} className={`px-3 py-2 ${c.num ? "num text-right" : ""}`}>
-                      {c.render(r)}
-                    </td>
-                  ))}
-                  {isAdmin && (
-                    <td className="px-2 py-1 text-right whitespace-nowrap">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Edit"
-                        onClick={() => openEdit(r)}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Delete"
-                        onClick={() => setToDelete(r)}
-                      >
-                        <Trash2 className="size-4 text-destructive" />
-                      </Button>
-                    </td>
-                  )}
-                </tr>
-              ))}
+              {rows
+                .slice(
+                  Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1)) * 25,
+                  (Math.min(page, Math.max(0, Math.ceil(rows.length / 25) - 1)) + 1) * 25,
+                )
+                .map((r) => (
+                  <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
+                    {config.columns.map((c) => (
+                      <td key={c.label} className={`px-3 py-2 ${c.num ? "num text-right" : ""}`}>
+                        {c.render(r)}
+                      </td>
+                    ))}
+                    {isAdmin && (
+                      <td className="px-2 py-1 text-right whitespace-nowrap">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Edit"
+                          onClick={() => openEdit(r)}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete"
+                          onClick={() => setToDelete(r)}
+                        >
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
             </tbody>
           </table>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t p-3">
+          <span className="num text-xs text-muted-foreground">
+            {config.transaction
+              ? `Quantity: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0), 0)} · Amount: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0) * Number(row.price ?? 0), 0).toFixed(2)}`
+              : `${rows.length} records`}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Previous page"
+              disabled={page === 0}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <span className="text-xs">
+              {Math.min(page + 1, Math.max(1, Math.ceil(rows.length / 25)))} /{" "}
+              {Math.max(1, Math.ceil(rows.length / 25))}
+            </span>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Next page"
+              disabled={(page + 1) * 25 >= rows.length}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
         </div>
       </Panel>
 
@@ -284,6 +414,33 @@ export function CrudPage({ config }: { config: CrudConfig }) {
               save.mutate();
             }}
           >
+            {config.transaction && !editing && (
+              <div className="sm:col-span-2">
+                <ScanBox
+                  autoFocus={false}
+                  busy={save.isPending || lk.isLoading}
+                  onScan={(code) => {
+                    const t = config.transaction;
+                    if (!t) return;
+                    const field = fields.find((f) => f.name === t.selection);
+                    const option = field?.options?.find((o) => o.data?.barcode === code);
+                    if (!option) {
+                      toast.error("No available entry matches this barcode.");
+                      return;
+                    }
+                    const next = { ...values, [t.selection]: option.value };
+                    setValues(next);
+                    field?.onPick?.(option, set, next);
+                    toast.success(option.label);
+                  }}
+                />
+              </div>
+            )}
+            {lk.error && (
+              <p className="text-sm text-destructive sm:col-span-2">
+                Could not load choices. Close and refresh to retry.
+              </p>
+            )}
             {fields.map((f) => (
               <FieldInput
                 key={f.name}
@@ -293,11 +450,27 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                 locked={!!editing && !!f.lockedOnEdit}
               />
             ))}
+            {config.transaction && (
+              <div className="flex justify-between border-t pt-3 text-sm sm:col-span-2">
+                <span>Entry amount</span>
+                <strong className="num">
+                  ₹{" "}
+                  {(
+                    Number(values[config.transaction.quantity] ?? 0) * Number(values.price ?? 0)
+                  ).toFixed(2)}
+                </strong>
+              </div>
+            )}
+            {formError && (
+              <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                {formError}
+              </p>
+            )}
             <DialogFooter className="sm:col-span-2">
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={save.isPending}>
+              <Button type="submit" disabled={save.isPending || lk.isLoading || !!lk.error}>
                 {save.isPending ? "Saving…" : "Save"}
               </Button>
             </DialogFooter>
@@ -336,6 +509,7 @@ export function FieldInput({
   set: (p: Values) => void;
   locked?: boolean;
 }) {
+  const [optionSearch, setOptionSearch] = useState("");
   const id = `f-${f.name}`;
   const v = values[f.name];
   const wide = f.wide || f.type === "textarea";
@@ -362,30 +536,26 @@ export function FieldInput({
             <SelectValue placeholder={`Choose ${f.label.toLowerCase()}`} />
           </SelectTrigger>
           <SelectContent>
+            <Input
+              aria-label={`Search ${f.label.toLowerCase()}`}
+              placeholder="Search…"
+              value={optionSearch}
+              onChange={(e) => setOptionSearch(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="mb-2"
+            />
             {(f.options ?? []).length === 0 && (
               <div className="px-2 py-1.5 text-sm text-muted-foreground">Nothing to choose yet</div>
             )}
-            {(f.options ?? []).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
+            {(f.options ?? [])
+              .filter((o) => o.label.toLowerCase().includes(optionSearch.toLowerCase()))
+              .map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
-      ) : f.type === "scan" ? (
-        <ScanBox
-          placeholder={`Scan barcode to select ${f.label.toLowerCase()}`}
-          disabled={!!locked}
-          onScan={(code) => {
-            const option = f.options?.find((o) => String(o.data?.barcode ?? "").trim() === code);
-            if (!option) {
-              toast.error(`No ${f.label.toLowerCase()} matches barcode ${code}`);
-              return;
-            }
-            f.onPick?.(option, set, values);
-            toast.success(`${option.label.split(" · ")[0]} selected`);
-          }}
-        />
       ) : f.type === "textarea" ? (
         <Textarea id={id} value={v ?? ""} onChange={(e) => set({ [f.name]: e.target.value })} />
       ) : f.type === "switch" ? (
@@ -397,10 +567,7 @@ export function FieldInput({
           id={id}
           type={f.type}
           step={f.type === "number" ? "any" : undefined}
-          min={f.type === "number" ? f.min : undefined}
-          max={
-            f.type === "number" ? (typeof f.max === "function" ? f.max(values) : f.max) : undefined
-          }
+          min={f.type === "number" ? (f.min ?? 0) : undefined}
           required={f.required}
           disabled={locked}
           value={v ?? ""}

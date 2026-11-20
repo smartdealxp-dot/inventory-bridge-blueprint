@@ -23,12 +23,12 @@ export function ScanBox({
   const [code, setCode] = useState("");
   const [cam, setCam] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  useScanner(onScan, !cam && !disabled);
+  useScanner(onScan, !cam && !busy);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
   const submit = () => {
-    if (busy || disabled) return;
+    if (busy) return;
     const c = cleanScan(code);
     if (!c) return;
     onScan(c);
@@ -37,7 +37,7 @@ export function ScanBox({
   };
   return (
     <div className="flex flex-wrap gap-2">
-      <div className="relative min-w-56 flex-1">
+      <div className="relative min-w-0 basis-48 flex-1">
         <ScanBarcode className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
         <Input
           ref={ref}
@@ -64,14 +64,14 @@ export function ScanBox({
       >
         Add
       </Button>
-      <Button type="button" variant="outline" onClick={() => setCam(true)} disabled={disabled}>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => setCam(true)}>
         <Camera className="size-4" /> Camera
       </Button>
       <CameraScanner
         open={cam}
         onOpenChange={setCam}
         onScan={(c) => {
-          onScan(c);
+          if (!busy) onScan(c);
         }}
       />
     </div>

@@ -5,6 +5,13 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: {
+    date: "created_at",
+    quantity: "return_qty",
+    selection: "purchase_id",
+    lookup: "lots",
+    available: "available_qty",
+  },
   title: "Purchase returns",
   description: "Raw material sent back to the supplier from a purchase lot.",
   table: "purchase_returns",
@@ -20,13 +27,13 @@ const config: CrudConfig = {
         rowsOf("suppliers", "id,name"),
       ]);
       const pn = new Map(products.map((p) => [p.id, p.name]));
-      const pb = new Map(products.map((p) => [p.id, p.barcode]));
+      const barcodes = new Map(products.map((p) => [p.id, p.barcode]));
       const sn = new Map(suppliers.map((p) => [p.id, p.name]));
       return {
         lots: lots.map((l) => ({
           value: String(l.purchase_id),
           label: `${l.batch_no ?? "No lot"} · ${pn.get(l.product_id)} · ${sn.get(l.supplier_id)} (${qty(l.available_qty)} left)`,
-          data: { ...l, barcode: pb.get(l.product_id) },
+          data: { ...l, barcode: barcodes.get(l.product_id) },
         })),
       };
     },
@@ -43,29 +50,6 @@ const config: CrudConfig = {
     { label: "Reason", render: (r) => r.description ?? "—" },
   ],
   fields: (lk, editing) => [
-    {
-      name: "scan_lot",
-      label: "Purchase lot",
-      type: "scan",
-      wide: true,
-      lockedOnEdit: true,
-      options: (lk.lots ?? []).filter(
-        (o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0,
-      ),
-      onPick: (o, set) => {
-        if (!o) return;
-        set({
-          purchase_id: o.value,
-          _available: o.data?.available_qty,
-          product_id: o.data?.product_id,
-          supplier_id: o.data?.supplier_id,
-          batch_no: o.data?.batch_no,
-          invoice_no: o.data?.invoice_no,
-          unit: o.data?.unit,
-          price: o.data?.price,
-        });
-      },
-    },
     {
       name: "purchase_id",
       label: "Purchase lot",
@@ -95,7 +79,6 @@ const config: CrudConfig = {
       type: "number",
       required: true,
       min: 0.001,
-      ...(!editing ? { max: (v: Record<string, unknown>) => Number(v["_available"] ?? 0) } : {}),
     },
     { name: "price", label: "Rate per unit", type: "number" },
     { name: "description", label: "Reason", type: "textarea" },

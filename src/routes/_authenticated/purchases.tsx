@@ -30,6 +30,12 @@ function expiryBadge(d?: string | null) {
 }
 
 const config: CrudConfig = {
+  transaction: {
+    date: "purchase_date",
+    quantity: "qty",
+    selection: "product_id",
+    lookup: "products",
+  },
   title: "Purchases",
   description: "Raw material received from suppliers, recorded lot by lot.",
   table: "purchases",
@@ -65,17 +71,6 @@ const config: CrudConfig = {
   defaults: { status: true, purchase_date: new Date().toISOString().slice(0, 10) },
   fields: (lk) => [
     {
-      name: "scan_product",
-      label: "Purchase material",
-      type: "scan",
-      wide: true,
-      options: lk.products ?? [],
-      onPick: (o, set) => {
-        if (!o) return;
-        set({ product_id: o.value, unit: o.data?.unit, price: o.data?.price || "" });
-      },
-    },
-    {
       name: "supplier_id",
       label: "Supplier",
       type: "select",
@@ -88,8 +83,7 @@ const config: CrudConfig = {
       type: "select",
       required: true,
       options: lk.products ?? [],
-      onPick: (o, set, v) =>
-        set({ unit: v.unit || o?.data?.unit || "", price: v.price || o?.data?.price || "" }),
+      onPick: (o, set, v) => set({ unit: o?.data?.unit ?? "", price: o?.data?.price ?? "" }),
     },
     { name: "batch_no", label: "Lot / batch no.", type: "text", required: true },
     { name: "invoice_no", label: "Supplier invoice no.", type: "text" },

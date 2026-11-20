@@ -5,6 +5,13 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: {
+    date: "sale_date",
+    quantity: "qty",
+    selection: "production_id",
+    lookup: "batches",
+    available: "available_qty",
+  },
   title: "Sales",
   description: "Finished goods sold from production batches.",
   table: "sales",
@@ -18,7 +25,11 @@ const config: CrudConfig = {
     key: "sales",
     load: async () => {
       const [batches, products, customers] = await Promise.all([
-        rowsOf("production_stock", "*", (q) => q.order("production_id", { ascending: false })),
+        rowsOf("production_stock", "*", (q) =>
+          q
+            .order("manufactured_on", { ascending: true })
+            .order("production_id", { ascending: true }),
+        ),
         rowsOf("products", "id,name,price,barcode"),
         rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
       ]);
@@ -48,63 +59,42 @@ const config: CrudConfig = {
     { label: "Amount", num: true, render: (r) => money(Number(r.qty) * Number(r.price)) },
   ],
   defaults: { sale_date: new Date().toISOString().slice(0, 10) },
-  fields: (lk, editing) => {
-    const batches = (lk.batches ?? []).filter(
-      (o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0,
-    );
-    return [
-      {
-        name: "scan_batch",
-        label: "Sale batch",
-        type: "scan",
-        wide: true,
-        lockedOnEdit: true,
-        options: batches,
-        onPick: (o, set) => {
-          if (!o) return;
-          set({
-            production_id: o.value,
-            product_id: o.data?.product_id,
-            unit: o.data?.unit,
-            price: o.data?.price || "",
-            _available: o.data?.available_qty,
-          });
-        },
-      },
-      {
-        name: "customer_id",
-        label: "Customer",
-        type: "select",
-        required: true,
-        options: lk.customers ?? [],
-      },
-      {
-        name: "production_id",
-        label: "Production batch",
-        type: "select",
-        required: true,
-        lockedOnEdit: true,
-        options: batches,
-        onPick: (o, set, v) =>
-          set({
-            _available: o?.data?.available_qty,
-            product_id: o?.data?.product_id,
-            unit: o?.data?.unit,
-            price: v.price || o?.data?.price || "",
-          }),
-        hint: (v) =>
-          v._available != null
-            ? `${qty(v._available)} ${v.unit ?? ""} available in this batch`
-            : null,
-      },
-      { name: "invoice_no", label: "Invoice no.", type: "text" },
-      { name: "sale_date", label: "Sale date", type: "date" },
-      { name: "qty", label: "Quantity", type: "number", required: true },
-      { name: "price", label: "Rate per unit", type: "number" },
-      { name: "sales_name", label: "Sales person", type: "text" },
-      { name: "description", label: "Notes", type: "textarea" },
-    ];
-  },
+  fields: (lk, editing) => [
+    {
+      name: "customer_id",
+      label: "Customer",
+      type: "select",
+      required: true,
+      options: lk.customers ?? [],
+    },
+    {
+      name: "production_id",
+      label: "Production batch",
+      type: "select",
+      required: true,
+      lockedOnEdit: true,
+      options: (lk.batches ?? []).filter(
+        (o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0,
+      ),
+      onPick: (o, set, v) =>
+        set({
+          _available: o?.data?.available_qty,
+          product_id: o?.data?.product_id,
+          unit: o?.data?.unit,
+          price: o?.data?.price ?? "",
+        }),
+      hint: (v) =>
+        v._available != null
+          ? `${qty(v._available)} ${v.unit ?? ""} available in this batch`
+          : null,
+    },
+    { name: "invoice_no", label: "Invoice no.", type: "text" },
+    { name: "sale_date", label: "Sale date", type: "date" },
+    { name: "qty", label: "Quantity", type: "number", required: true },
+    { name: "price", label: "Rate per unit", type: "number" },
+    { name: "sales_name", label: "Sales person", type: "text" },
+    { name: "description", label: "Notes", type: "textarea" },
+  ],
   toForm: (r) => ({
     ...r,
     customer_id: String(r.customer_id),

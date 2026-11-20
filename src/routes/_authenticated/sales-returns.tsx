@@ -5,6 +5,13 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, sumBy, tableSource } from "@/lib/db";
 
 const config: CrudConfig = {
+  transaction: {
+    date: "created_at",
+    quantity: "return_qty",
+    selection: "sale_id",
+    lookup: "sales",
+    available: "left",
+  },
   title: "Sales returns",
   description: "Finished goods returned by customers — they go back into the batch.",
   table: "sales_returns",
@@ -47,30 +54,6 @@ const config: CrudConfig = {
   ],
   fields: (lk, editing) => [
     {
-      name: "scan_sale",
-      label: "Sale",
-      type: "scan",
-      wide: true,
-      lockedOnEdit: true,
-      options: (lk.sales ?? []).filter(
-        (o: { data: { left: number } }) => editing || o.data.left > 0,
-      ),
-      onPick: (o, set) => {
-        if (!o) return;
-        set({
-          sale_id: o.value,
-          _available: o.data?.left,
-          customer_id: o.data?.customer_id,
-          production_id: o.data?.production_id,
-          product_id: o.data?.product_id,
-          sales_name: o.data?.sales_name,
-          invoice_no: o.data?.invoice_no,
-          unit: o.data?.unit,
-          price: o.data?.price,
-        });
-      },
-    },
-    {
       name: "sale_id",
       label: "Sale",
       type: "select",
@@ -100,7 +83,6 @@ const config: CrudConfig = {
       type: "number",
       required: true,
       min: 0.001,
-      ...(!editing ? { max: (v: Record<string, unknown>) => Number(v["_available"] ?? 0) } : {}),
     },
     { name: "price", label: "Rate per unit", type: "number" },
     { name: "description", label: "Reason", type: "textarea" },
