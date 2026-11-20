@@ -5,6 +5,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { ScanBox } from "@/components/scan-box";
+import { ProductScanDetails } from "@/components/product-scan-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +21,18 @@ export const Route = createFileRoute("/_authenticated/scan")({
   component: ScanPage,
 });
 
-type Found = { id: number; name: string; unit: string | null; barcode: string; current_qty: number };
+type Found = {
+  id: number;
+  name: string;
+  unit: string | null;
+  barcode: string;
+  current_qty: number;
+  price: number | null;
+  type: string | null;
+  hsn_code: string | null;
+  gst_rate: number | null;
+  description: string | null;
+};
 
 function ScanPage() {
   const qc = useQueryClient();
@@ -33,7 +45,7 @@ function ScanPage() {
   const recent = useQuery({
     queryKey: ["stock", "scans"],
     queryFn: () =>
-      rowsOf("stock_movements", "*, product:products(name,unit,barcode)", (q) =>
+      rowsOf("stock_movements", "*, product:products(name,unit,barcode,price,type,hsn_code,gst_rate,description)", (q) =>
         q.in("kind", ["scan_in", "scan_out"]).order("id", { ascending: false }).limit(30),
       ),
   });
@@ -43,6 +55,10 @@ function ScanPage() {
       const found = must(await supabase.rpc("find_product_by_barcode", { _code: code })) as Found[];
       const product = found?.[0];
       if (!product) throw new Error(`No product has barcode ${code}`);
+      const descriptions = await rowsOf("products", "description", (q) =>
+        q.eq("id", product.id).limit(1),
+      );
+      product.description = descriptions[0]?.description ?? null;
       const change = scanChange(mode, step);
       if (!change) throw new Error("Quantity per scan must be more than zero");
       must(
@@ -124,16 +140,13 @@ function ScanPage() {
         <Panel className="p-5">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Last scan</div>
           {last ? (
-            <div className="mt-2 space-y-1">
-              <div className="text-lg font-semibold">{last.product.name}</div>
-              <div className="num text-xs text-muted-foreground">{last.product.barcode}</div>
+            <div className="mt-3 space-y-3">
+              <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
               <div className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}>
                 {last.change > 0 ? "+" : ""}
                 {qty(last.change)}
               </div>
-              <div className="text-sm">
-                Now in stock: <span className="num font-semibold">{qty(last.after)} {last.product.unit ?? ""}</span>
-              </div>
+              <div className="text-sm text-muted-foreground">Stock change from this scan</div>
             </div>
           ) : (
             <p className="mt-2 text-sm text-muted-foreground">Nothing scanned yet.</p>

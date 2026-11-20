@@ -43,6 +43,7 @@ import {
 import { PageHeader, Panel } from "@/components/app-shell";
 import { useMe } from "@/hooks/use-me";
 import { ScanBox } from "@/components/scan-box";
+import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
 import { quantityError } from "@/lib/transaction-rules";
 import { downloadCsv } from "@/lib/stock";
 
@@ -217,6 +218,38 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   };
 
   const fields = config.fields(lk.data ?? {}, editing);
+  const transactionField = config.transaction
+    ? fields.find((field) => field.name === config.transaction?.selection)
+    : undefined;
+  const selectedOption = transactionField?.options?.find(
+    (option) => option.value === String(values[config.transaction?.selection ?? ""] ?? ""),
+  );
+  const selectedData = selectedOption?.data;
+  const selectedProduct = selectedData?.product ?? selectedData;
+  const productDetails: ProductScanInfo | null = selectedOption
+    ? {
+        name: selectedProduct?.name ?? selectedData?.product_name ?? selectedOption.label,
+        barcode: selectedProduct?.barcode ?? selectedData?.barcode,
+        price:
+          values.price !== "" && values.price != null
+            ? values.price
+            : (selectedProduct?.price ?? selectedData?.price),
+        unit: selectedProduct?.unit ?? selectedData?.unit,
+        type: selectedProduct?.type ?? selectedData?.type,
+        hsn_code: selectedProduct?.hsn_code ?? selectedData?.hsn_code,
+        gst_rate: selectedProduct?.gst_rate ?? selectedData?.gst_rate,
+        current_qty: selectedData?.current_qty,
+        opening_qty: selectedProduct?.qty,
+        available_qty: selectedData?.available_qty ?? selectedData?.left ?? selectedData?.available,
+        batch_no: selectedData?.batch_no ?? selectedData?.batch?.batch_no,
+        expiry_date: selectedData?.expiry_date,
+        party:
+          selectedData?.customer?.name ??
+          selectedData?.supplier?.name ??
+          selectedData?.supplier_name,
+        description: selectedProduct?.description ?? selectedData?.product_description,
+      }
+    : null;
   const set = (patch: Values) => setValues((v: Values) => ({ ...v, ...patch }));
 
   return (
@@ -436,6 +469,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                 />
               </div>
             )}
+            {productDetails && <ProductScanDetails product={productDetails} />}
             {lk.error && (
               <p className="text-sm text-destructive sm:col-span-2">
                 Could not load choices. Close and refresh to retry.

@@ -26,7 +26,7 @@ const config: CrudConfig = {
     load: async () => {
       const sales = await rowsOf(
         "sales",
-        "*, customer:customers(name), product:products(name,barcode), sales_returns(return_qty)",
+        "*, customer:customers(name), product:products(name,barcode,unit,qty,description,hsn_code,gst_rate,type), batch:productions(batch_no), sales_returns(return_qty)",
         (q) => q.order("id", { ascending: false }),
       );
       return {

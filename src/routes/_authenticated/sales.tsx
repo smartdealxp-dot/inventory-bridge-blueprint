@@ -30,7 +30,7 @@ const config: CrudConfig = {
             .order("manufactured_on", { ascending: true })
             .order("production_id", { ascending: true }),
         ),
-        rowsOf("products", "id,name,price,barcode"),
+        rowsOf("products", "id,name,unit,price,qty,barcode,description,hsn_code,gst_rate,type"),
         rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
       ]);
       const pm = new Map(products.map((p) => [p.id, p]));
@@ -43,6 +43,7 @@ const config: CrudConfig = {
             ...b,
             price: pm.get(b.product_id)?.price,
             barcode: pm.get(b.product_id)?.barcode,
+            product: pm.get(b.product_id),
           },
         })),
       };

@@ -23,17 +23,21 @@ const config: CrudConfig = {
     load: async () => {
       const [lots, products, suppliers] = await Promise.all([
         rowsOf("purchase_stock", "*", (q) => q.order("purchase_id", { ascending: false })),
-        rowsOf("products", "id,name,barcode"),
+        rowsOf("products", "id,name,unit,price,qty,barcode,description,hsn_code,gst_rate,type"),
         rowsOf("suppliers", "id,name"),
       ]);
-      const pn = new Map(products.map((p) => [p.id, p.name]));
-      const barcodes = new Map(products.map((p) => [p.id, p.barcode]));
+      const pm = new Map(products.map((p) => [p.id, p]));
       const sn = new Map(suppliers.map((p) => [p.id, p.name]));
       return {
         lots: lots.map((l) => ({
           value: String(l.purchase_id),
-          label: `${l.batch_no ?? "No lot"} · ${pn.get(l.product_id)} · ${sn.get(l.supplier_id)} (${qty(l.available_qty)} left)`,
-          data: { ...l, barcode: barcodes.get(l.product_id) },
+          label: `${l.batch_no ?? "No lot"} · ${pm.get(l.product_id)?.name} · ${sn.get(l.supplier_id)} (${qty(l.available_qty)} left)`,
+          data: {
+            ...l,
+            barcode: pm.get(l.product_id)?.barcode,
+            product: pm.get(l.product_id),
+            supplier_name: sn.get(l.supplier_id),
+          },
         })),
       };
     },

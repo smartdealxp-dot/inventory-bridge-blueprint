@@ -50,8 +50,10 @@ const config: CrudConfig = {
         (r) => r.name,
       ),
       products: toOptions(
-        await rowsOf("products", "id,name,unit,price,barcode", (q) =>
-          q.eq("type", "purchase").eq("status", true).order("name"),
+        await rowsOf(
+          "products",
+          "id,name,unit,price,qty,barcode,description,hsn_code,gst_rate,type",
+          (q) => q.eq("type", "purchase").eq("status", true).order("name"),
         ),
         (r) => r.name,
       ),
