@@ -8,7 +8,10 @@ const config: CrudConfig = {
   title: "Sales returns",
   description: "Finished goods returned by customers — they go back into the batch.",
   table: "sales_returns",
-  source: tableSource("sales_returns", "*, customer:customers(name), product:products(name), batch:productions(batch_no)"),
+  source: tableSource(
+    "sales_returns",
+    "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+  ),
   noun: "Sales return",
   invalidate: ["sales", "productions", "dashboard"],
   lookups: {
@@ -16,7 +19,7 @@ const config: CrudConfig = {
     load: async () => {
       const sales = await rowsOf(
         "sales",
-        "*, customer:customers(name), product:products(name), sales_returns(return_qty)",
+        "*, customer:customers(name), product:products(name,barcode), sales_returns(return_qty)",
         (q) => q.order("id", { ascending: false }),
       );
       return {
@@ -25,7 +28,7 @@ const config: CrudConfig = {
           return {
             value: String(x.id),
             label: `${x.invoice_no ?? `Sale #${x.id}`} · ${x.customer?.name} · ${x.product?.name} (${qty(left)} returnable)`,
-            data: { ...x, left },
+            data: { ...x, left, barcode: x.product?.barcode },
           };
         }),
       };
@@ -39,8 +42,34 @@ const config: CrudConfig = {
     { label: "Batch", render: (r) => <span className="num">{r.batch?.batch_no ?? "—"}</span> },
     { label: "Returned", num: true, render: (r) => `${qty(r.return_qty)} ${r.unit ?? ""}` },
     { label: "Rate", num: true, render: (r) => money(r.price) },
+    { label: "Credit", num: true, render: (r) => money(Number(r.return_qty) * Number(r.price)) },
+    { label: "Reason", render: (r) => r.description ?? "—" },
   ],
   fields: (lk, editing) => [
+    {
+      name: "scan_sale",
+      label: "Sale",
+      type: "scan",
+      wide: true,
+      lockedOnEdit: true,
+      options: (lk.sales ?? []).filter(
+        (o: { data: { left: number } }) => editing || o.data.left > 0,
+      ),
+      onPick: (o, set) => {
+        if (!o) return;
+        set({
+          sale_id: o.value,
+          _available: o.data?.left,
+          customer_id: o.data?.customer_id,
+          production_id: o.data?.production_id,
+          product_id: o.data?.product_id,
+          sales_name: o.data?.sales_name,
+          invoice_no: o.data?.invoice_no,
+          unit: o.data?.unit,
+          price: o.data?.price,
+        });
+      },
+    },
     {
       name: "sale_id",
       label: "Sale",
@@ -48,7 +77,9 @@ const config: CrudConfig = {
       required: true,
       wide: true,
       lockedOnEdit: true,
-      options: (lk.sales ?? []).filter((o: { data: { left: number } }) => editing || o.data.left > 0),
+      options: (lk.sales ?? []).filter(
+        (o: { data: { left: number } }) => editing || o.data.left > 0,
+      ),
       onPick: (o, set) =>
         set({
           _available: o?.data?.left,
@@ -60,9 +91,17 @@ const config: CrudConfig = {
           unit: o?.data?.unit,
           price: o?.data?.price,
         }),
-      hint: (v) => (v._available != null ? `${qty(v._available)} ${v.unit ?? ""} can still be returned` : null),
+      hint: (v) =>
+        v._available != null ? `${qty(v._available)} ${v.unit ?? ""} can still be returned` : null,
     },
-    { name: "return_qty", label: "Return quantity", type: "number", required: true },
+    {
+      name: "return_qty",
+      label: "Return quantity",
+      type: "number",
+      required: true,
+      min: 0.001,
+      ...(!editing ? { max: (v: Record<string, unknown>) => Number(v["_available"] ?? 0) } : {}),
+    },
     { name: "price", label: "Rate per unit", type: "number" },
     { name: "description", label: "Reason", type: "textarea" },
   ],
@@ -90,6 +129,7 @@ const config: CrudConfig = {
     qty: r.return_qty,
     unit: r.unit,
     rate: r.price,
+    credit: Number(r.return_qty) * Number(r.price),
     reason: r.description,
   }),
 };

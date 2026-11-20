@@ -12,20 +12,23 @@ export function ScanBox({
   placeholder = "Scan or type barcode, then Enter",
   autoFocus = true,
   busy,
+  disabled,
 }: {
   onScan: (code: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
   busy?: boolean;
+  disabled?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [cam, setCam] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  useScanner(onScan, !cam);
+  useScanner(onScan, !cam && !disabled);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
   const submit = () => {
+    if (busy || disabled) return;
     const c = cleanScan(code);
     if (!c) return;
     onScan(c);
@@ -42,7 +45,7 @@ export function ScanBox({
           className="num pl-8"
           placeholder={placeholder}
           value={code}
-          disabled={busy}
+          disabled={busy || disabled}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -53,10 +56,15 @@ export function ScanBox({
           aria-label="Barcode"
         />
       </div>
-      <Button type="button" variant="outline" onClick={submit} disabled={busy || !code.trim()}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={submit}
+        disabled={busy || disabled || !code.trim()}
+      >
         Add
       </Button>
-      <Button type="button" variant="outline" onClick={() => setCam(true)}>
+      <Button type="button" variant="outline" onClick={() => setCam(true)} disabled={disabled}>
         <Camera className="size-4" /> Camera
       </Button>
       <CameraScanner

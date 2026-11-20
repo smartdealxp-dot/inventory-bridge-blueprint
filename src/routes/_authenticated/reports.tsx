@@ -1,28 +1,53 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadCsv, qty } from "@/lib/stock";
+import { downloadExcel, money, qty } from "@/lib/stock";
 
 export const Route = createFileRoute("/_authenticated/reports")({
-  head: () => pageHead("Reports", "Stock by lot, batch and product with CSV export."),
+  head: () =>
+    pageHead("Reports", "Stock and transaction reports with date filters and Excel export."),
   component: Reports,
 });
 
-type Report = { key: string; label: string; cols: string[]; rows: Record<string, unknown>[] };
+type Report = {
+  key: string;
+  label: string;
+  cols: string[];
+  rows: Record<string, unknown>[];
+  dateField?: string;
+};
 
 async function load(): Promise<Report[]> {
-  const [lots, batches, products, suppliers] = await Promise.all([
-    rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
-    rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
-    rowsOf("products", "id,name,type,unit"),
-    rowsOf("suppliers", "id,name"),
-  ]);
+  const [lots, batches, products, suppliers, purchases, sales, saleReturns, purchaseReturns] =
+    await Promise.all([
+      rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
+      rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
+      rowsOf("products", "id,name,type,unit"),
+      rowsOf("suppliers", "id,name"),
+      rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
+        q.order("purchase_date", { ascending: false }),
+      ),
+      rowsOf(
+        "sales",
+        "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+        (q) => q.order("sale_date", { ascending: false }),
+      ),
+      rowsOf(
+        "sales_returns",
+        "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+        (q) => q.order("created_at", { ascending: false }),
+      ),
+      rowsOf("purchase_returns", "*, supplier:suppliers(name), product:products(name)", (q) =>
+        q.order("created_at", { ascending: false }),
+      ),
+    ]);
   const pn = new Map(products.map((p) => [p.id, p]));
   const sn = new Map(suppliers.map((p) => [p.id, p.name]));
   const raw = lots.map((l) => ({
@@ -47,10 +72,68 @@ async function load(): Promise<Report[]> {
     available: Number(b.available_qty),
     unit: b.unit,
   }));
-  const summary = new Map<string, { product: string; type: string; in: number; out: number; available: number }>();
+  const purchased = purchases.map((p) => ({
+    date: p.purchase_date ?? p.created_at?.slice(0, 10),
+    invoice: p.invoice_no,
+    purchase_order: p.purchase_order,
+    lot: p.batch_no,
+    supplier: p.supplier?.name,
+    material: p.product?.name,
+    qty: Number(p.qty),
+    unit: p.unit,
+    rate: Number(p.price),
+    amount: Number(p.qty) * Number(p.price),
+    expiry: p.expiry_date,
+  }));
+  const sold = sales.map((s) => ({
+    date: s.sale_date ?? s.created_at?.slice(0, 10),
+    invoice: s.invoice_no,
+    customer: s.customer?.name,
+    product: s.product?.name,
+    batch: s.batch?.batch_no,
+    salesperson: s.sales_name,
+    qty: Number(s.qty),
+    unit: s.unit,
+    rate: Number(s.price),
+    amount: Number(s.qty) * Number(s.price),
+  }));
+  const salesReturned = saleReturns.map((r) => ({
+    date: r.created_at?.slice(0, 10),
+    invoice: r.invoice_no,
+    customer: r.customer?.name,
+    product: r.product?.name,
+    batch: r.batch?.batch_no,
+    qty: Number(r.return_qty),
+    unit: r.unit,
+    rate: Number(r.price),
+    credit: Number(r.return_qty) * Number(r.price),
+    reason: r.description,
+  }));
+  const purchasesReturned = purchaseReturns.map((r) => ({
+    date: r.created_at?.slice(0, 10),
+    invoice: r.invoice_no,
+    supplier: r.supplier?.name,
+    material: r.product?.name,
+    lot: r.batch_no,
+    qty: Number(r.return_qty),
+    unit: r.unit,
+    rate: Number(r.price),
+    credit: Number(r.return_qty) * Number(r.price),
+    reason: r.description,
+  }));
+  const summary = new Map<
+    string,
+    { product: string; type: string; in: number; out: number; available: number }
+  >();
   for (const l of lots) {
     const p = pn.get(l.product_id);
-    const s = summary.get(`r${l.product_id}`) ?? { product: p?.name, type: "Raw material", in: 0, out: 0, available: 0 };
+    const s = summary.get(`r${l.product_id}`) ?? {
+      product: p?.name,
+      type: "Raw material",
+      in: 0,
+      out: 0,
+      available: 0,
+    };
     s.in += Number(l.purchased_qty);
     s.out += Number(l.used_qty) + Number(l.returned_qty);
     s.available += Number(l.available_qty);
@@ -58,7 +141,13 @@ async function load(): Promise<Report[]> {
   }
   for (const b of batches) {
     const p = pn.get(b.product_id);
-    const s = summary.get(`f${b.product_id}`) ?? { product: p?.name, type: "Finished good", in: 0, out: 0, available: 0 };
+    const s = summary.get(`f${b.product_id}`) ?? {
+      product: p?.name,
+      type: "Finished good",
+      in: 0,
+      out: 0,
+      available: 0,
+    };
     s.in += Number(b.produced_qty) + Number(b.returned_qty);
     s.out += Number(b.sold_qty);
     s.available += Number(b.available_qty);
@@ -66,24 +155,178 @@ async function load(): Promise<Report[]> {
   }
   const sum = [...summary.values()];
   return [
-    { key: "summary", label: "Stock by product", cols: ["product", "type", "in", "out", "available"], rows: sum },
-    { key: "raw", label: "Raw material lots", cols: Object.keys(raw[0] ?? { material: 0, lot: 0, supplier: 0, available: 0 }), rows: raw },
-    { key: "fg", label: "Finished batches", cols: Object.keys(fg[0] ?? { product: 0, batch: 0, available: 0 }), rows: fg },
+    {
+      key: "summary",
+      label: "Stock by product",
+      cols: ["product", "type", "in", "out", "available"],
+      rows: sum,
+    },
+    {
+      key: "raw",
+      label: "Raw material lots",
+      cols: Object.keys(
+        raw[0] ?? {
+          material: 0,
+          lot: 0,
+          supplier: 0,
+          purchased_on: 0,
+          expiry: 0,
+          purchased: 0,
+          returned: 0,
+          used: 0,
+          available: 0,
+          unit: 0,
+        },
+      ),
+      rows: raw,
+      dateField: "purchased_on",
+    },
+    {
+      key: "fg",
+      label: "Finished batches",
+      cols: Object.keys(
+        fg[0] ?? {
+          product: 0,
+          batch: 0,
+          made_on: 0,
+          produced: 0,
+          sold: 0,
+          returned: 0,
+          available: 0,
+          unit: 0,
+        },
+      ),
+      rows: fg,
+      dateField: "made_on",
+    },
+    {
+      key: "purchases",
+      label: "Purchases",
+      cols: Object.keys(
+        purchased[0] ?? {
+          date: 0,
+          invoice: 0,
+          purchase_order: 0,
+          lot: 0,
+          supplier: 0,
+          material: 0,
+          qty: 0,
+          unit: 0,
+          rate: 0,
+          amount: 0,
+          expiry: 0,
+        },
+      ),
+      rows: purchased,
+      dateField: "date",
+    },
+    {
+      key: "sales",
+      label: "Sales",
+      cols: Object.keys(
+        sold[0] ?? {
+          date: 0,
+          invoice: 0,
+          customer: 0,
+          product: 0,
+          batch: 0,
+          salesperson: 0,
+          qty: 0,
+          unit: 0,
+          rate: 0,
+          amount: 0,
+        },
+      ),
+      rows: sold,
+      dateField: "date",
+    },
+    {
+      key: "sales-returns",
+      label: "Sales returns",
+      cols: Object.keys(
+        salesReturned[0] ?? {
+          date: 0,
+          invoice: 0,
+          customer: 0,
+          product: 0,
+          batch: 0,
+          qty: 0,
+          unit: 0,
+          rate: 0,
+          credit: 0,
+          reason: 0,
+        },
+      ),
+      rows: salesReturned,
+      dateField: "date",
+    },
+    {
+      key: "purchase-returns",
+      label: "Purchase returns",
+      cols: Object.keys(
+        purchasesReturned[0] ?? {
+          date: 0,
+          invoice: 0,
+          supplier: 0,
+          material: 0,
+          lot: 0,
+          qty: 0,
+          unit: 0,
+          rate: 0,
+          credit: 0,
+          reason: 0,
+        },
+      ),
+      rows: purchasesReturned,
+      dateField: "date",
+    },
   ];
 }
 
 function Reports() {
   const d = useQuery({ queryKey: ["stock", "reports"], queryFn: load });
   const [tab, setTab] = useState("summary");
+  const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const r = d.data?.find((x) => x.key === tab);
+  const filteredRows = useMemo(() => {
+    if (!r) return [];
+    const term = search.trim().toLowerCase();
+    return r.rows.filter((row) => {
+      const date = r.dateField ? String(row[r.dateField] ?? "").slice(0, 10) : "";
+      return (
+        (!term ||
+          r.cols.some((col) =>
+            String(row[col] ?? "")
+              .toLowerCase()
+              .includes(term),
+          )) &&
+        (!from || (!!date && date >= from)) &&
+        (!to || (!!date && date <= to))
+      );
+    });
+  }, [r, search, from, to]);
+  const amountKey = r?.cols.includes("amount")
+    ? "amount"
+    : r?.cols.includes("credit")
+      ? "credit"
+      : null;
+  const total = amountKey
+    ? filteredRows.reduce((n, row) => n + Number(row[amountKey] ?? 0), 0)
+    : null;
   return (
     <>
       <PageHeader
         title="Reports"
-        description="Lots are listed oldest first, so the top rows are the ones to use next."
+        description="Filter stock, purchase, sale and return reports, then download the current report for Excel."
         actions={
-          <Button variant="outline" disabled={!r?.rows.length} onClick={() => r && downloadCsv(`${r.key}-stock`, r.rows)}>
-            <Download className="size-4" /> Export CSV
+          <Button
+            variant="outline"
+            disabled={!filteredRows.length}
+            onClick={() => r && downloadExcel(`${r.key}-report`, filteredRows)}
+          >
+            <Download className="size-4" /> Download Excel
           </Button>
         }
       />
@@ -96,29 +339,74 @@ function Reports() {
           ))}
         </TabsList>
       </Tabs>
+      <Panel className="mb-4 flex flex-wrap items-end gap-3 p-3">
+        <div className="relative min-w-48 flex-1">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder="Search report…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          From
+          <Input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            disabled={!r?.dateField}
+          />
+        </label>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          To
+          <Input
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            disabled={!r?.dateField}
+          />
+        </label>
+        <div className="pb-2 text-xs text-muted-foreground">
+          {filteredRows.length} records{total != null ? ` · Total ${money(total)}` : ""}
+        </div>
+      </Panel>
       <Panel className="overflow-x-auto">
         {d.isLoading && <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>}
-        {d.error && <p className="p-6 text-center text-sm text-destructive">{(d.error as Error).message}</p>}
+        {d.error && (
+          <p className="p-6 text-center text-sm text-destructive">{(d.error as Error).message}</p>
+        )}
         {r && (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 {r.cols.map((c) => (
-                  <th key={c} className="px-3 py-2 font-medium">{c.replace(/_/g, " ")}</th>
+                  <th key={c} className="px-3 py-2 font-medium">
+                    {c.replace(/_/g, " ")}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {!r.rows.length && (
+              {!filteredRows.length && (
                 <tr>
-                  <td colSpan={99} className="px-3 py-10 text-center text-muted-foreground">No records yet.</td>
+                  <td colSpan={99} className="px-3 py-10 text-center text-muted-foreground">
+                    No records match these filters.
+                  </td>
                 </tr>
               )}
-              {r.rows.map((row, i) => (
+              {filteredRows.map((row, i) => (
                 <tr key={i} className="border-b last:border-0">
                   {r.cols.map((c) => (
-                    <td key={c} className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}>
-                      {typeof row[c] === "number" ? qty(row[c] as number) : String(row[c] ?? "—")}
+                    <td
+                      key={c}
+                      className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}
+                    >
+                      {typeof row[c] === "number"
+                        ? ["rate", "amount", "credit"].includes(c)
+                          ? money(row[c] as number)
+                          : qty(row[c] as number)
+                        : String(row[c] ?? "—")}
                     </td>
                   ))}
                 </tr>

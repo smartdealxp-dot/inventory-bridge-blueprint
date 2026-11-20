@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { batchAvailable, canTake, purchaseLotAvailable, saleReturnable, toCsv } from "@/lib/stock";
+import {
+  batchAvailable,
+  canTake,
+  purchaseLotAvailable,
+  saleReturnable,
+  toCsv,
+  toExcelXml,
+} from "@/lib/stock";
 
 describe("stock rules", () => {
   it("purchase lot stock subtracts returns and production use", () => {
@@ -18,5 +25,11 @@ describe("stock rules", () => {
   });
   it("csv escapes commas", () => {
     expect(toCsv([{ a: "x,y", b: 1 }])).toBe('a,b\n"x,y",1');
+  });
+  it("creates an Excel worksheet with escaped text and numeric cells", () => {
+    const xml = toExcelXml([{ item: "Oil & <salt>", qty: 2 }]);
+    expect(xml).toContain('<Worksheet ss:Name="Report">');
+    expect(xml).toContain("Oil &amp; &lt;salt&gt;");
+    expect(xml).toContain('<Data ss:Type="Number">2</Data>');
   });
 });

@@ -7,7 +7,9 @@ import { rowsOf, tableSource, toOptions } from "@/lib/db";
 
 async function list() {
   const [rows, stock] = await Promise.all([
-    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) => q.order("id", { ascending: false })),
+    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
+      q.order("id", { ascending: false }),
+    ),
     rowsOf("purchase_stock", "purchase_id, available_qty, used_qty, returned_qty"),
   ]);
   const by = new Map(stock.map((x) => [x.purchase_id, x]));
@@ -18,7 +20,12 @@ function expiryBadge(d?: string | null) {
   if (!d) return "—";
   const days = Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
   if (days < 0) return <Badge variant="destructive">Expired {d}</Badge>;
-  if (days <= 30) return <Badge variant="outline" className="border-warning text-warning">{d}</Badge>;
+  if (days <= 30)
+    return (
+      <Badge variant="outline" className="border-warning text-warning">
+        {d}
+      </Badge>
+    );
   return d;
 }
 
@@ -32,9 +39,14 @@ const config: CrudConfig = {
   lookups: {
     key: "purchases",
     load: async () => ({
-      suppliers: toOptions(await rowsOf("suppliers", "id,name", (q) => q.eq("status", true).order("name")), (r) => r.name),
+      suppliers: toOptions(
+        await rowsOf("suppliers", "id,name", (q) => q.eq("status", true).order("name")),
+        (r) => r.name,
+      ),
       products: toOptions(
-        await rowsOf("products", "id,name,unit,price", (q) => q.eq("type", "purchase").eq("status", true).order("name")),
+        await rowsOf("products", "id,name,unit,price,barcode", (q) =>
+          q.eq("type", "purchase").eq("status", true).order("name"),
+        ),
         (r) => r.name,
       ),
     }),
@@ -52,14 +64,32 @@ const config: CrudConfig = {
   ],
   defaults: { status: true, purchase_date: new Date().toISOString().slice(0, 10) },
   fields: (lk) => [
-    { name: "supplier_id", label: "Supplier", type: "select", required: true, options: lk.suppliers ?? [] },
+    {
+      name: "scan_product",
+      label: "Purchase material",
+      type: "scan",
+      wide: true,
+      options: lk.products ?? [],
+      onPick: (o, set) => {
+        if (!o) return;
+        set({ product_id: o.value, unit: o.data?.unit, price: o.data?.price || "" });
+      },
+    },
+    {
+      name: "supplier_id",
+      label: "Supplier",
+      type: "select",
+      required: true,
+      options: lk.suppliers ?? [],
+    },
     {
       name: "product_id",
       label: "Raw material",
       type: "select",
       required: true,
       options: lk.products ?? [],
-      onPick: (o, set, v) => set({ unit: v.unit || o?.data?.unit || "", price: v.price || o?.data?.price || "" }),
+      onPick: (o, set, v) =>
+        set({ unit: v.unit || o?.data?.unit || "", price: v.price || o?.data?.price || "" }),
     },
     { name: "batch_no", label: "Lot / batch no.", type: "text", required: true },
     { name: "invoice_no", label: "Supplier invoice no.", type: "text" },
@@ -86,7 +116,8 @@ const config: CrudConfig = {
     description: s(v.description),
     status: true,
   }),
-  searchText: (r) => `${r.batch_no ?? ""} ${r.invoice_no ?? ""} ${r.product?.name ?? ""} ${r.supplier?.name ?? ""}`,
+  searchText: (r) =>
+    `${r.batch_no ?? ""} ${r.invoice_no ?? ""} ${r.product?.name ?? ""} ${r.supplier?.name ?? ""}`,
   exportRow: (r) => ({
     date: r.purchase_date,
     batch: r.batch_no,

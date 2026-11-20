@@ -34,6 +34,7 @@ import {
 import { PageHeader, Panel } from "@/components/app-shell";
 import { useMe } from "@/hooks/use-me";
 import { downloadCsv } from "@/lib/stock";
+import { ScanBox } from "@/components/scan-box";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = any;
@@ -43,8 +44,10 @@ export type Option = { value: string; label: string; data?: Row };
 export type Field = {
   name: string;
   label: string;
-  type: "text" | "number" | "date" | "textarea" | "select" | "switch";
+  type: "text" | "number" | "date" | "textarea" | "select" | "switch" | "scan";
   required?: boolean;
+  min?: number;
+  max?: number | ((values: Values) => number);
   options?: Option[];
   onPick?: (opt: Option | undefined, set: (patch: Values) => void, values: Values) => void;
   hint?: (values: Values) => ReactNode;
@@ -201,7 +204,10 @@ export function CrudPage({ config }: { config: CrudConfig }) {
             <thead>
               <tr className="border-b bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 {config.columns.map((c) => (
-                  <th key={c.label} className={`px-3 py-2 font-medium ${c.num ? "text-right" : ""}`}>
+                  <th
+                    key={c.label}
+                    className={`px-3 py-2 font-medium ${c.num ? "text-right" : ""}`}
+                  >
                     {c.label}
                   </th>
                 ))}
@@ -239,7 +245,12 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                   ))}
                   {isAdmin && (
                     <td className="px-2 py-1 text-right whitespace-nowrap">
-                      <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => openEdit(r)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Edit"
+                        onClick={() => openEdit(r)}
+                      >
                         <Pencil className="size-4" />
                       </Button>
                       <Button
@@ -361,6 +372,20 @@ export function FieldInput({
             ))}
           </SelectContent>
         </Select>
+      ) : f.type === "scan" ? (
+        <ScanBox
+          placeholder={`Scan barcode to select ${f.label.toLowerCase()}`}
+          disabled={!!locked}
+          onScan={(code) => {
+            const option = f.options?.find((o) => String(o.data?.barcode ?? "").trim() === code);
+            if (!option) {
+              toast.error(`No ${f.label.toLowerCase()} matches barcode ${code}`);
+              return;
+            }
+            f.onPick?.(option, set, values);
+            toast.success(`${option.label.split(" · ")[0]} selected`);
+          }}
+        />
       ) : f.type === "textarea" ? (
         <Textarea id={id} value={v ?? ""} onChange={(e) => set({ [f.name]: e.target.value })} />
       ) : f.type === "switch" ? (
@@ -372,6 +397,10 @@ export function FieldInput({
           id={id}
           type={f.type}
           step={f.type === "number" ? "any" : undefined}
+          min={f.type === "number" ? f.min : undefined}
+          max={
+            f.type === "number" ? (typeof f.max === "function" ? f.max(values) : f.max) : undefined
+          }
           required={f.required}
           disabled={locked}
           value={v ?? ""}

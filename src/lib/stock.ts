@@ -36,7 +36,9 @@ export function toCsv(rows: Record<string, unknown>[]) {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return [headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join("\n");
+  return [headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join(
+    "\n",
+  );
 }
 
 export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
@@ -45,6 +47,55 @@ export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
   const a = document.createElement("a");
   a.href = url;
   a.download = name.endsWith(".csv") ? name : `${name}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function xmlEscape(value: string) {
+  const validXmlText = Array.from(value)
+    .filter((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      return (
+        code === 0x9 ||
+        code === 0xa ||
+        code === 0xd ||
+        (code >= 0x20 && code <= 0xd7ff) ||
+        (code >= 0xe000 && code <= 0xfffd) ||
+        (code >= 0x10000 && code <= 0x10ffff)
+      );
+    })
+    .join("");
+  return validXmlText
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export function toExcelXml(rows: Record<string, unknown>[]) {
+  if (!rows.length) return "";
+  const headers = Object.keys(rows[0] ?? {});
+  const cell = (value: unknown) => {
+    const type = typeof value === "number" && Number.isFinite(value) ? "Number" : "String";
+    const content = value == null ? "" : String(value);
+    return `<Cell><Data ss:Type="${type}">${xmlEscape(content)}</Data></Cell>`;
+  };
+  const table = [
+    `<Row>${headers.map(cell).join("")}</Row>`,
+    ...rows.map((row) => `<Row>${headers.map((header) => cell(row[header])).join("")}</Row>`),
+  ].join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Report"><Table>${table}</Table></Worksheet></Workbook>`;
+}
+
+export function downloadExcel(name: string, rows: Record<string, unknown>[]) {
+  const content = toExcelXml(rows);
+  if (!content) return;
+  const blob = new Blob([content], { type: "application/vnd.ms-excel;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name.replace(/[^a-z0-9_-]/gi, "-")}.xls`;
   a.click();
   URL.revokeObjectURL(url);
 }

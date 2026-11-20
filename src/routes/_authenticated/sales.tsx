@@ -8,7 +8,10 @@ const config: CrudConfig = {
   title: "Sales",
   description: "Finished goods sold from production batches.",
   table: "sales",
-  source: tableSource("sales", "*, customer:customers(name), product:products(name), batch:productions(batch_no)"),
+  source: tableSource(
+    "sales",
+    "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+  ),
   noun: "Sale",
   invalidate: ["productions", "dashboard"],
   lookups: {
@@ -16,7 +19,7 @@ const config: CrudConfig = {
     load: async () => {
       const [batches, products, customers] = await Promise.all([
         rowsOf("production_stock", "*", (q) => q.order("production_id", { ascending: false })),
-        rowsOf("products", "id,name,price"),
+        rowsOf("products", "id,name,price,barcode"),
         rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
       ]);
       const pm = new Map(products.map((p) => [p.id, p]));
@@ -25,7 +28,11 @@ const config: CrudConfig = {
         batches: batches.map((b) => ({
           value: String(b.production_id),
           label: `${b.batch_no ?? "No batch"} · ${pm.get(b.product_id)?.name} (${qty(b.available_qty)} left)`,
-          data: { ...b, price: pm.get(b.product_id)?.price },
+          data: {
+            ...b,
+            price: pm.get(b.product_id)?.price,
+            barcode: pm.get(b.product_id)?.barcode,
+          },
         })),
       };
     },
@@ -41,27 +48,68 @@ const config: CrudConfig = {
     { label: "Amount", num: true, render: (r) => money(Number(r.qty) * Number(r.price)) },
   ],
   defaults: { sale_date: new Date().toISOString().slice(0, 10) },
-  fields: (lk, editing) => [
-    { name: "customer_id", label: "Customer", type: "select", required: true, options: lk.customers ?? [] },
-    {
-      name: "production_id",
-      label: "Production batch",
-      type: "select",
-      required: true,
-      lockedOnEdit: true,
-      options: (lk.batches ?? []).filter((o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0),
-      onPick: (o, set, v) =>
-        set({ _available: o?.data?.available_qty, product_id: o?.data?.product_id, unit: o?.data?.unit, price: v.price || o?.data?.price || "" }),
-      hint: (v) => (v._available != null ? `${qty(v._available)} ${v.unit ?? ""} available in this batch` : null),
-    },
-    { name: "invoice_no", label: "Invoice no.", type: "text" },
-    { name: "sale_date", label: "Sale date", type: "date" },
-    { name: "qty", label: "Quantity", type: "number", required: true },
-    { name: "price", label: "Rate per unit", type: "number" },
-    { name: "sales_name", label: "Sales person", type: "text" },
-    { name: "description", label: "Notes", type: "textarea" },
-  ],
-  toForm: (r) => ({ ...r, customer_id: String(r.customer_id), production_id: String(r.production_id) }),
+  fields: (lk, editing) => {
+    const batches = (lk.batches ?? []).filter(
+      (o: { data: { available_qty: number } }) => editing || Number(o.data.available_qty) > 0,
+    );
+    return [
+      {
+        name: "scan_batch",
+        label: "Sale batch",
+        type: "scan",
+        wide: true,
+        lockedOnEdit: true,
+        options: batches,
+        onPick: (o, set) => {
+          if (!o) return;
+          set({
+            production_id: o.value,
+            product_id: o.data?.product_id,
+            unit: o.data?.unit,
+            price: o.data?.price || "",
+            _available: o.data?.available_qty,
+          });
+        },
+      },
+      {
+        name: "customer_id",
+        label: "Customer",
+        type: "select",
+        required: true,
+        options: lk.customers ?? [],
+      },
+      {
+        name: "production_id",
+        label: "Production batch",
+        type: "select",
+        required: true,
+        lockedOnEdit: true,
+        options: batches,
+        onPick: (o, set, v) =>
+          set({
+            _available: o?.data?.available_qty,
+            product_id: o?.data?.product_id,
+            unit: o?.data?.unit,
+            price: v.price || o?.data?.price || "",
+          }),
+        hint: (v) =>
+          v._available != null
+            ? `${qty(v._available)} ${v.unit ?? ""} available in this batch`
+            : null,
+      },
+      { name: "invoice_no", label: "Invoice no.", type: "text" },
+      { name: "sale_date", label: "Sale date", type: "date" },
+      { name: "qty", label: "Quantity", type: "number", required: true },
+      { name: "price", label: "Rate per unit", type: "number" },
+      { name: "sales_name", label: "Sales person", type: "text" },
+      { name: "description", label: "Notes", type: "textarea" },
+    ];
+  },
+  toForm: (r) => ({
+    ...r,
+    customer_id: String(r.customer_id),
+    production_id: String(r.production_id),
+  }),
   toRow: (v) => ({
     customer_id: id(v.customer_id),
     production_id: id(v.production_id),
@@ -75,7 +123,8 @@ const config: CrudConfig = {
     description: s(v.description),
     status: true,
   }),
-  searchText: (r) => `${r.invoice_no ?? ""} ${r.customer?.name ?? ""} ${r.product?.name ?? ""} ${r.batch?.batch_no ?? ""}`,
+  searchText: (r) =>
+    `${r.invoice_no ?? ""} ${r.customer?.name ?? ""} ${r.product?.name ?? ""} ${r.batch?.batch_no ?? ""}`,
   exportRow: (r) => ({
     date: r.sale_date,
     invoice: r.invoice_no,
