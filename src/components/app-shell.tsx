@@ -20,6 +20,7 @@ import {
   Barcode,
   FileText,
   Building2,
+  Warehouse,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
@@ -43,6 +44,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/purchases", label: "Purchases", icon: ShoppingCart, roles: MGR },
       { to: "/purchase-returns", label: "Purchase returns", icon: Undo2, roles: MGR },
+      { to: "/warehouse", label: "Warehouse stock", icon: Warehouse, roles: MGR },
       { to: "/production", label: "Production", icon: Factory, roles: ["admin"] },
       { to: "/sales", label: "Sales", icon: Receipt, roles: MGR },
       { to: "/sales-returns", label: "Sales returns", icon: RotateCcw, roles: MGR },

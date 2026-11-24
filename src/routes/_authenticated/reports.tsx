@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { downloadExcel, money, qty } from "@/lib/stock";
+import { parseWarehouseNote } from "@/lib/warehouse";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   head: () =>
@@ -25,29 +26,43 @@ type Report = {
 };
 
 async function load(): Promise<Report[]> {
-  const [lots, batches, products, suppliers, purchases, sales, saleReturns, purchaseReturns] =
-    await Promise.all([
-      rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
-      rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
-      rowsOf("products", "id,name,type,unit"),
-      rowsOf("suppliers", "id,name"),
-      rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
-        q.order("purchase_date", { ascending: false }),
-      ),
-      rowsOf(
-        "sales",
-        "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
-        (q) => q.order("sale_date", { ascending: false }),
-      ),
-      rowsOf(
-        "sales_returns",
-        "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
-        (q) => q.order("created_at", { ascending: false }),
-      ),
-      rowsOf("purchase_returns", "*, supplier:suppliers(name), product:products(name)", (q) =>
-        q.order("created_at", { ascending: false }),
-      ),
-    ]);
+  const [
+    lots,
+    batches,
+    products,
+    suppliers,
+    purchases,
+    sales,
+    saleReturns,
+    purchaseReturns,
+    warehouseMovements,
+  ] = await Promise.all([
+    rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
+    rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
+    rowsOf("products", "id,name,type,unit"),
+    rowsOf("suppliers", "id,name"),
+    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
+      q.order("purchase_date", { ascending: false }),
+    ),
+    rowsOf(
+      "sales",
+      "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+      (q) => q.order("sale_date", { ascending: false }),
+    ),
+    rowsOf(
+      "sales_returns",
+      "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+      (q) => q.order("created_at", { ascending: false }),
+    ),
+    rowsOf("purchase_returns", "*, supplier:suppliers(name), product:products(name)", (q) =>
+      q.order("created_at", { ascending: false }),
+    ),
+    rowsOf(
+      "stock_movements",
+      "*, product:products(name,barcode,unit)",
+      (q) => q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
+    ),
+  ]);
   const pn = new Map(products.map((p) => [p.id, p]));
   const sn = new Map(suppliers.map((p) => [p.id, p.name]));
   const raw = lots.map((l) => ({
@@ -121,6 +136,22 @@ async function load(): Promise<Report[]> {
     credit: Number(r.return_qty) * Number(r.price),
     reason: r.description,
   }));
+  const warehouse = warehouseMovements.map((m) => {
+    const meta = parseWarehouseNote(m.note);
+    const change = Number(m.qty_change);
+    return {
+      date: m.created_at?.slice(0, 10),
+      time: m.created_at ? new Date(m.created_at).toLocaleTimeString("en-IN") : "",
+      warehouse: meta?.warehouse ?? "—",
+      type: change >= 0 ? "Stock in" : "Stock out",
+      product: m.product?.name,
+      barcode: m.product?.barcode,
+      quantity: Math.abs(change),
+      direction_qty: change,
+      unit: m.product?.unit,
+      reference: meta?.note || "",
+    };
+  });
   const summary = new Map<
     string,
     { product: string; type: string; in: number; out: number; available: number }
@@ -280,6 +311,26 @@ async function load(): Promise<Report[]> {
       rows: purchasesReturned,
       dateField: "date",
     },
+    {
+      key: "warehouse",
+      label: "Warehouse stock",
+      cols: Object.keys(
+        warehouse[0] ?? {
+          date: 0,
+          time: 0,
+          warehouse: 0,
+          type: 0,
+          product: 0,
+          barcode: 0,
+          quantity: 0,
+          direction_qty: 0,
+          unit: 0,
+          reference: 0,
+        },
+      ),
+      rows: warehouse,
+      dateField: "date",
+    },
   ];
 }
 
@@ -312,14 +363,27 @@ function Reports() {
     : r?.cols.includes("credit")
       ? "credit"
       : null;
-  const total = amountKey
+  const amountTotal = amountKey
     ? filteredRows.reduce((n, row) => n + Number(row[amountKey] ?? 0), 0)
     : null;
+  const warehouseTotals =
+    r?.key === "warehouse"
+      ? filteredRows.reduce(
+          (acc, row) => {
+            const d = Number(row.direction_qty ?? 0);
+            if (d >= 0) acc.in += d;
+            else acc.out += Math.abs(d);
+            acc.net += d;
+            return acc;
+          },
+          { in: 0, out: 0, net: 0 },
+        )
+      : null;
   return (
     <>
       <PageHeader
         title="Reports"
-        description="Filter stock, purchase, sale and return reports, then download the current report for Excel."
+        description="Filter stock, purchase, sale, return and warehouse reports, then download the current report for Excel."
         actions={
           <Button
             variant="outline"
@@ -368,7 +432,11 @@ function Reports() {
           />
         </label>
         <div className="pb-2 text-xs text-muted-foreground">
-          {filteredRows.length} records{total != null ? ` · Total ${money(total)}` : ""}
+          {filteredRows.length} records
+          {amountTotal != null ? ` · Total ${money(amountTotal)}` : ""}
+          {warehouseTotals
+            ? ` · In ${qty(warehouseTotals.in)} · Out ${qty(warehouseTotals.out)} · Net ${qty(warehouseTotals.net)}`
+            : ""}
         </div>
       </Panel>
       <Panel className="overflow-x-auto">
