@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -10,30 +11,81 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
 import { must } from "@/lib/db";
-import { companyQuery } from "@/lib/company";
+import { companyQuery, INVOICE_LOGO_KEY } from "@/lib/company";
 import { INDIAN_STATES } from "@/lib/states";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/business")({
-  head: () => pageHead("Business details", "Your business name, GSTIN and address printed on invoices."),
+  head: () => pageHead("Business details", "Your business name, logo, GSTIN and address printed on invoices."),
   component: BusinessPage,
 });
 
 const FIELDS = ["name", "gstin", "phone", "email", "address", "state", "bank_details", "terms", "gst_prefix", "non_gst_prefix"] as const;
 type Key = (typeof FIELDS)[number];
 type F = Partial<Record<Key, string>>;
+const MAX_LOGO_BYTES = 512 * 1024;
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 function BusinessPage() {
   const me = useMe();
   const qc = useQueryClient();
   const c = useQuery(companyQuery);
   const [v, setV] = useState<F>({ gst_prefix: "INV", non_gst_prefix: "EST" });
+  const [logo, setLogo] = useState<string | null>(null);
   useEffect(() => {
     if (c.data) setV(Object.fromEntries(FIELDS.map((k) => [k, String((c.data as Record<string, unknown>)[k] ?? "")])) as F);
   }, [c.data]);
+  useEffect(() => {
+    try {
+      setLogo(localStorage.getItem(INVOICE_LOGO_KEY));
+    } catch (e) {
+      toast.error(`Could not load the invoice logo: ${(e as Error).message}`);
+    }
+  }, []);
   const set = (k: Key, val: string) => setV((x) => ({ ...x, [k]: val }));
   const isAdmin = !!me.data?.isAdmin;
+
+  function uploadLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!LOGO_TYPES.includes(file.type)) {
+      toast.error("Choose a PNG, JPG or WebP image.");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      toast.error("The logo must be 512 KB or smaller.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => toast.error("Could not read the selected logo.");
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        toast.error("Could not read the selected logo.");
+        return;
+      }
+      try {
+        localStorage.setItem(INVOICE_LOGO_KEY, reader.result);
+        setLogo(reader.result);
+        toast.success("Invoice logo saved in this browser.");
+      } catch (e) {
+        toast.error(`Could not save the invoice logo: ${(e as Error).message}`);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeLogo() {
+    try {
+      localStorage.removeItem(INVOICE_LOGO_KEY);
+      setLogo(null);
+      toast.success("Invoice logo removed.");
+    } catch (e) {
+      toast.error(`Could not remove the invoice logo: ${(e as Error).message}`);
+    }
+  }
 
   const save = useMutation({
     mutationFn: async () => {
@@ -98,6 +150,27 @@ function BusinessPage() {
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="address">Address</Label>
             <Textarea id="address" value={v.address ?? ""} disabled={!isAdmin} onChange={(e) => set("address", e.target.value)} />
+          </div>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="invoice-logo">Invoice logo</Label>
+            <div className="flex flex-wrap items-center gap-3">
+              <Input
+                id="invoice-logo"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={!isAdmin}
+                onChange={uploadLogo}
+                className="max-w-sm"
+              />
+              {logo && <img src={logo} alt="Invoice logo preview" className="max-h-14 max-w-36 object-contain" />}
+              {logo && isAdmin && (
+                <Button type="button" variant="outline" onClick={removeLogo}>
+                  <Trash2 className="size-4" /> Remove logo
+                </Button>
+              )}
+              {!logo && <Upload className="size-4 text-muted-foreground" aria-hidden="true" />}
+            </div>
+            <p className="text-xs text-muted-foreground">PNG, JPG or WebP, up to 512 KB. Saved in this browser and included on invoices.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="bank">Bank details</Label>

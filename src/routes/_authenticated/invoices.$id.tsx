@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, Plus, Printer } from "lucide-react";
@@ -7,7 +7,7 @@ import { PageHeader, Panel } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf } from "@/lib/db";
-import { companyQuery } from "@/lib/company";
+import { companyQuery, INVOICE_LOGO_KEY } from "@/lib/company";
 import { amountInWords } from "@/lib/billing";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
@@ -32,6 +32,14 @@ function InvoicePage() {
   });
   const sheet = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [logo, setLogo] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setLogo(localStorage.getItem(INVOICE_LOGO_KEY));
+    } catch (e) {
+      toast.error(`Could not load the invoice logo: ${(e as Error).message}`);
+    }
+  }, []);
 
   async function downloadPdf() {
     if (!sheet.current || !inv.data) return;
@@ -112,15 +120,18 @@ function InvoicePage() {
       <div className="overflow-x-auto">
         <div ref={sheet} className="print-area invoice-sheet mx-auto min-w-[760px] max-w-[900px] border bg-card p-8 text-[12px] leading-snug text-card-foreground shadow-panel">
           <div className="flex items-start justify-between gap-6 border-b-2 border-foreground pb-3">
-            <div>
-              <div className="text-xl font-bold">{c?.name || "Your business name"}</div>
-              {c?.address && <div className="whitespace-pre-line">{c.address}</div>}
+            <div className="flex items-start gap-3">
+              {logo && <img src={logo} alt="Business logo" className="max-h-16 max-w-36 object-contain" />}
               <div>
-                {c?.state && <span>State: {c.state}</span>}
-                {c?.phone && <span> · Ph: {c.phone}</span>}
-                {c?.email && <span> · {c.email}</span>}
+                <div className="text-xl font-bold">{c?.name || "Your business name"}</div>
+                {c?.address && <div className="whitespace-pre-line">{c.address}</div>}
+                <div>
+                  {c?.state && <span>State: {c.state}</span>}
+                  {c?.phone && <span> · Ph: {c.phone}</span>}
+                  {c?.email && <span> · {c.email}</span>}
+                </div>
+                {c?.gstin && <div className="num font-semibold">GSTIN: {c.gstin}</div>}
               </div>
-              {c?.gstin && <div className="num font-semibold">GSTIN: {c.gstin}</div>}
             </div>
             <div className="text-right">
               <div className="text-lg font-bold uppercase tracking-wider">{title}</div>
