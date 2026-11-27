@@ -28,6 +28,7 @@ import { Route as AuthenticatedSalesRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedSalesReturnsRouteImport } from './routes/_authenticated/sales-returns'
 import { Route as AuthenticatedScanRouteImport } from './routes/_authenticated/scan'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated/suppliers'
+import { Route as AuthenticatedTallyRouteImport } from './routes/_authenticated/tally'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as AuthenticatedWarehouseRouteImport } from './routes/_authenticated/warehouse'
 import { Route as AuthenticatedInvoicesIndexRouteImport } from './routes/_authenticated/invoices.index'
@@ -130,6 +131,11 @@ const AuthenticatedSuppliersRoute = AuthenticatedSuppliersRouteImport.update({
   path: '/suppliers',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTallyRoute = AuthenticatedTallyRouteImport.update({
+  id: '/tally',
+  path: '/tally',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -177,6 +183,7 @@ export interface FileRoutesByFullPath {
   '/sales-returns': typeof AuthenticatedSalesReturnsRoute
   '/scan': typeof AuthenticatedScanRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/tally': typeof AuthenticatedTallyRoute
   '/users': typeof AuthenticatedUsersRoute
   '/warehouse': typeof AuthenticatedWarehouseRoute
   '/invoices/$id': typeof AuthenticatedInvoicesIdRoute
@@ -202,6 +209,7 @@ export interface FileRoutesByTo {
   '/sales-returns': typeof AuthenticatedSalesReturnsRoute
   '/scan': typeof AuthenticatedScanRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/tally': typeof AuthenticatedTallyRoute
   '/users': typeof AuthenticatedUsersRoute
   '/warehouse': typeof AuthenticatedWarehouseRoute
   '/invoices/$id': typeof AuthenticatedInvoicesIdRoute
@@ -229,6 +237,7 @@ export interface FileRoutesById {
   '/_authenticated/sales-returns': typeof AuthenticatedSalesReturnsRoute
   '/_authenticated/scan': typeof AuthenticatedScanRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
+  '/_authenticated/tally': typeof AuthenticatedTallyRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/warehouse': typeof AuthenticatedWarehouseRoute
   '/_authenticated/invoices/$id': typeof AuthenticatedInvoicesIdRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/sales-returns'
     | '/scan'
     | '/suppliers'
+    | '/tally'
     | '/users'
     | '/warehouse'
     | '/invoices/$id'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/sales-returns'
     | '/scan'
     | '/suppliers'
+    | '/tally'
     | '/users'
     | '/warehouse'
     | '/invoices/$id'
@@ -307,6 +318,7 @@ export interface FileRouteTypes {
     | '/_authenticated/sales-returns'
     | '/_authenticated/scan'
     | '/_authenticated/suppliers'
+    | '/_authenticated/tally'
     | '/_authenticated/users'
     | '/_authenticated/warehouse'
     | '/_authenticated/invoices/$id'
@@ -456,6 +468,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSuppliersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tally': {
+      id: '/_authenticated/tally'
+      path: '/tally'
+      fullPath: '/tally'
+      preLoaderRoute: typeof AuthenticatedTallyRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/users': {
       id: '/_authenticated/users'
       path: '/users'
@@ -510,6 +529,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSalesReturnsRoute: typeof AuthenticatedSalesReturnsRoute
   AuthenticatedScanRoute: typeof AuthenticatedScanRoute
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
+  AuthenticatedTallyRoute: typeof AuthenticatedTallyRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedWarehouseRoute: typeof AuthenticatedWarehouseRoute
   AuthenticatedInvoicesIdRoute: typeof AuthenticatedInvoicesIdRoute
@@ -533,6 +553,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSalesReturnsRoute: AuthenticatedSalesReturnsRoute,
   AuthenticatedScanRoute: AuthenticatedScanRoute,
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
+  AuthenticatedTallyRoute: AuthenticatedTallyRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedWarehouseRoute: AuthenticatedWarehouseRoute,
   AuthenticatedInvoicesIdRoute: AuthenticatedInvoicesIdRoute,

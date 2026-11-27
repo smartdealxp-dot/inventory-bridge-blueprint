@@ -4,6 +4,7 @@ import { ExpiryBadge } from "@/components/expiry-badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
+import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 
 async function list() {
   const [rows, stock] = await Promise.all([
@@ -28,6 +29,11 @@ const config: CrudConfig = {
   table: "purchases",
   source: tableSource("purchases", "*", list),
   noun: "Purchase",
+  afterSave: (id) => syncTallyRecord("purchase", id),
+  beforeDelete: (row) => {
+    assertTallyTransactionCanBeDeleted("purchase", Number(row.id));
+    return Promise.resolve();
+  },
   invalidate: ["dashboard"],
   lookups: {
     key: "purchases",

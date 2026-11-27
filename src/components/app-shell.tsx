@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,9 +21,13 @@ import {
   FileText,
   Building2,
   Warehouse,
+  WifiOff,
+  Calculator,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
+import { toast } from "sonner";
+import { isElectronDesktop, retryFailedTallyRecords } from "@/lib/tally-sync";
 
 type NavItem = { to: string; label: string; icon: typeof Boxes; roles?: AppRole[] };
 const ALL: AppRole[] = ["admin", "store_manager", "user"];
@@ -70,6 +74,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/business", label: "Business details", icon: Building2, roles: ["admin"] },
       { to: "/users", label: "Users", icon: UserCog, roles: ["admin"] },
+      { to: "/tally", label: "TallyPrime sync", icon: Calculator, roles: ["admin"] },
     ],
   },
 ];
@@ -79,6 +84,34 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roles = me.data?.roles ?? [];
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const retriedTally = useRef(false);
+
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!me.data?.canManage || retriedTally.current || !isElectronDesktop()) return;
+    retriedTally.current = true;
+    void retryFailedTallyRecords(5)
+      .then(({ attempted, failures }) => {
+        if (failures.length) {
+          toast.error(
+            `${failures.length} of ${attempted} pending Tally syncs still need attention.`,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Could not retry pending Tally syncs.");
+      });
+  }, [me.data?.canManage]);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -147,6 +180,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <MobileNav roles={roles} />
         </div>
         <main className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
+          {!online && (
+            <div className="mb-4 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
+              <WifiOff className="size-4 shrink-0" />
+              <span>You are offline. The app shell is available, but login and data features need an internet connection.</span>
+            </div>
+          )}
           {me.data && roles.length === 0 ? (
             <Panel className="p-8 text-center">
               <h2 className="text-lg font-semibold">Waiting for access</h2>

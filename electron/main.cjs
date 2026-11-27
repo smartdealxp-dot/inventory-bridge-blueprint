@@ -56,7 +56,7 @@ async function ensureDevServer() {
   if (!devServerProcess) {
     devServerProcess = spawn("npm", ["run", "dev"], {
       cwd: projectRoot,
-      env: process.env,
+      env: { ...process.env, INVENTORY_DESKTOP: "1" },
       stdio: "inherit",
       shell: process.platform === "win32",
     });
@@ -89,6 +89,7 @@ async function ensurePackagedServer() {
         HOST: "127.0.0.1",
         PORT: String(DESKTOP_PORT),
         NODE_ENV: "production",
+        INVENTORY_DESKTOP: "1",
       },
       stdio: "inherit",
     });

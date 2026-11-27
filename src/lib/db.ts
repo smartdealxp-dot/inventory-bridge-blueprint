@@ -28,7 +28,12 @@ export function tableSource(table: string, select = "*", list?: () => Promise<Ro
   return {
     list: list ?? (() => rowsOf(table, select, (q) => q.order("id", { ascending: false }))),
     save: async (payload, editing) => {
-      must(editing ? await sb.from(table).update(payload).eq("id", editing.id) : await sb.from(table).insert(payload));
+      const saved = must<{ id: number }>(
+        editing
+          ? await sb.from(table).update(payload).eq("id", editing.id).select("id").single()
+          : await sb.from(table).insert(payload).select("id").single(),
+      );
+      return Number(saved.id);
     },
     remove: async (row) => {
       must(await sb.from(table).delete().eq("id", row.id));

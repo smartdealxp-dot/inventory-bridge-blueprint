@@ -28,6 +28,7 @@ import { pageHead } from "@/lib/meta";
 import { downloadCsv, qty } from "@/lib/stock";
 import { ScanBox } from "@/components/scan-box";
 import { materialError, quantityError } from "@/lib/transaction-rules";
+import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 
 export const Route = createFileRoute("/_authenticated/production")({
   head: () => pageHead("Production", "Turn raw material lots into finished goods batches."),
@@ -96,15 +97,19 @@ function ProductionPage() {
       if (error) throw new Error(error);
       if (!values.product_id || !String(values.batch_no ?? "").trim())
         throw new Error("Choose a finished good and enter a batch number.");
-      return rpc("create_production", {
+      return rpc<number>("create_production", {
         p: values,
         materials,
       });
     },
-    onSuccess: () => {
+    onSuccess: (id) => {
       toast.success("Production batch saved");
       setOpen(false);
       refresh();
+      void syncTallyRecord("production", id).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "Unknown Tally sync error.";
+        toast.error(`Production batch saved, but Tally sync failed: ${message}`);
+      });
     },
     onError: (e: Error) => {
       setFormError(e.message);
@@ -113,8 +118,10 @@ function ProductionPage() {
   });
 
   const remove = useMutation({
-    mutationFn: async (rowId: number) =>
-      must(await supabase.from("productions").delete().eq("id", rowId)),
+    mutationFn: async (rowId: number) => {
+      assertTallyTransactionCanBeDeleted("production", rowId);
+      return must(await supabase.from("productions").delete().eq("id", rowId));
+    },
     onSuccess: () => {
       toast.success("Batch deleted");
       refresh();

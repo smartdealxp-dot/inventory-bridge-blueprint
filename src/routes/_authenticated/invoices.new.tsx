@@ -22,6 +22,7 @@ import { GST_RATES, INDIAN_STATES } from "@/lib/states";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
+import { syncTallyRecord } from "@/lib/tally-sync";
 
 export const Route = createFileRoute("/_authenticated/invoices/new")({
   head: () => pageHead("New invoice", "Create a GST or non-GST bill with party and billing details."),
@@ -181,6 +182,10 @@ function NewInvoicePage() {
     onSuccess: (id) => {
       toast.success("Invoice saved");
       ["invoices", "stock", "products", "customers", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      void syncTallyRecord("invoice", id).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "Unknown Tally sync error.";
+        toast.error(`Invoice saved, but Tally sync failed: ${message}`);
+      });
       navigate({ to: "/invoices/$id", params: { id: String(id) } });
     },
     onError: (e: Error) => toast.error(e.message),

@@ -73,7 +73,7 @@ export type Column = {
 
 export type DataSource = {
   list: () => Promise<Row[]>;
-  save: (payload: Row, editing: Row | null) => Promise<unknown>;
+  save: (payload: Row, editing: Row | null) => Promise<number>;
   remove: (row: Row) => Promise<unknown>;
 };
 
@@ -94,6 +94,8 @@ export type CrudConfig = {
   invalidate?: string[];
   exportRow?: (row: Row) => Row;
   extraFilter?: (row: Row, q: Values) => boolean;
+  afterSave?: (id: number, wasUpdate: boolean) => Promise<void>;
+  beforeDelete?: (row: Row) => Promise<void>;
   transaction?: {
     date: string;
     quantity: string;
@@ -174,12 +176,19 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         if (error) throw new Error(error);
       }
       const payload = config.toRow(values, lk.data);
-      await config.source.save(payload, editing);
+      const id = await config.source.save(payload, editing);
+      return { id, wasUpdate: !!editing };
     },
-    onSuccess: () => {
-      toast.success(`${config.noun} ${editing ? "updated" : "added"}`);
+    onSuccess: ({ id, wasUpdate }) => {
+      toast.success(`${config.noun} ${wasUpdate ? "updated" : "added"}`);
       setOpen(false);
       refresh();
+      if (config.afterSave) {
+        void config.afterSave(id, wasUpdate).catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : "Unknown Tally sync error.";
+          toast.error(`${config.noun} saved, but Tally sync failed: ${message}`);
+        });
+      }
     },
     onError: (e: any) => {
       setFormError(e.message ?? "Could not save");
@@ -189,6 +198,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
 
   const remove = useMutation({
     mutationFn: async (row: Row) => {
+      await config.beforeDelete?.(row);
       await config.source.remove(row);
     },
     onSuccess: () => {

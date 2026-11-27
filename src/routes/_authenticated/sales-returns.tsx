@@ -3,6 +3,7 @@ import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
 import { money, qty, saleReturnable } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, sumBy, tableSource } from "@/lib/db";
+import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 
 const config: CrudConfig = {
   transaction: {
@@ -20,6 +21,11 @@ const config: CrudConfig = {
     "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
   ),
   noun: "Sales return",
+  afterSave: (id) => syncTallyRecord("sales_return", id),
+  beforeDelete: (row) => {
+    assertTallyTransactionCanBeDeleted("sales_return", Number(row.id));
+    return Promise.resolve();
+  },
   invalidate: ["sales", "productions", "dashboard"],
   lookups: {
     key: "sales-returns",
