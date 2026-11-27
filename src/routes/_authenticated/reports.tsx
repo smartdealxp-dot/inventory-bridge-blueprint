@@ -3,13 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import { PageHeader, Panel } from "@/components/app-shell";
+import { ExpiryBadge } from "@/components/expiry-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { downloadExcel, money, qty } from "@/lib/stock";
-import { parseWarehouseNote } from "@/lib/warehouse";
+import { parseWarehouseNote, warehouseDisplayName } from "@/lib/warehouse";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   head: () =>
@@ -57,10 +58,8 @@ async function load(): Promise<Report[]> {
     rowsOf("purchase_returns", "*, supplier:suppliers(name), product:products(name)", (q) =>
       q.order("created_at", { ascending: false }),
     ),
-    rowsOf(
-      "stock_movements",
-      "*, product:products(name,barcode,unit)",
-      (q) => q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
+    rowsOf("stock_movements", "*, product:products(name,barcode,unit)", (q) =>
+      q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
     ),
   ]);
   const pn = new Map(products.map((p) => [p.id, p]));
@@ -142,7 +141,7 @@ async function load(): Promise<Report[]> {
     return {
       date: m.created_at?.slice(0, 10),
       time: m.created_at ? new Date(m.created_at).toLocaleTimeString("en-IN") : "",
-      warehouse: meta?.warehouse ?? "—",
+      warehouse: meta ? warehouseDisplayName(meta.warehouse) : "—",
       type: change >= 0 ? "Stock in" : "Stock out",
       product: m.product?.name,
       barcode: m.product?.barcode,
@@ -154,20 +153,21 @@ async function load(): Promise<Report[]> {
   });
   const summary = new Map<
     string,
-    { product: string; type: string; in: number; out: number; available: number }
+    { product: string; type: string; unit: string; in: number; out: number; balance: number }
   >();
   for (const l of lots) {
     const p = pn.get(l.product_id);
     const s = summary.get(`r${l.product_id}`) ?? {
       product: p?.name,
       type: "Raw material",
+      unit: p?.unit ?? "",
       in: 0,
       out: 0,
-      available: 0,
+      balance: 0,
     };
     s.in += Number(l.purchased_qty);
     s.out += Number(l.used_qty) + Number(l.returned_qty);
-    s.available += Number(l.available_qty);
+    s.balance += Number(l.available_qty);
     summary.set(`r${l.product_id}`, s);
   }
   for (const b of batches) {
@@ -175,13 +175,14 @@ async function load(): Promise<Report[]> {
     const s = summary.get(`f${b.product_id}`) ?? {
       product: p?.name,
       type: "Finished good",
+      unit: p?.unit ?? "",
       in: 0,
       out: 0,
-      available: 0,
+      balance: 0,
     };
     s.in += Number(b.produced_qty) + Number(b.returned_qty);
     s.out += Number(b.sold_qty);
-    s.available += Number(b.available_qty);
+    s.balance += Number(b.available_qty);
     summary.set(`f${b.product_id}`, s);
   }
   const sum = [...summary.values()];
@@ -189,7 +190,7 @@ async function load(): Promise<Report[]> {
     {
       key: "summary",
       label: "Stock by product",
-      cols: ["product", "type", "in", "out", "available"],
+      cols: ["product", "type", "unit", "in", "out", "balance"],
       rows: sum,
     },
     {
@@ -470,11 +471,17 @@ function Reports() {
                       key={c}
                       className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}
                     >
-                      {typeof row[c] === "number"
-                        ? ["rate", "amount", "credit"].includes(c)
-                          ? money(row[c] as number)
-                          : qty(row[c] as number)
-                        : String(row[c] ?? "—")}
+                      {typeof row[c] === "number" ? (
+                        ["rate", "amount", "credit"].includes(c) ? (
+                          money(row[c] as number)
+                        ) : (
+                          qty(row[c] as number)
+                        )
+                      ) : c === "expiry" ? (
+                        <ExpiryBadge date={typeof row[c] === "string" ? row[c] : null} />
+                      ) : (
+                        String(row[c] ?? "—")
+                      )}
                     </td>
                   ))}
                 </tr>

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
-import { Badge } from "@/components/ui/badge";
+import { ExpiryBadge } from "@/components/expiry-badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
@@ -14,19 +14,6 @@ async function list() {
   ]);
   const by = new Map(stock.map((x) => [x.purchase_id, x]));
   return rows.map((r) => ({ ...r, stock: by.get(r.id) }));
-}
-
-function expiryBadge(d?: string | null) {
-  if (!d) return "—";
-  const days = Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
-  if (days < 0) return <Badge variant="destructive">Expired {d}</Badge>;
-  if (days <= 30)
-    return (
-      <Badge variant="outline" className="border-warning text-warning">
-        {d}
-      </Badge>
-    );
-  return d;
 }
 
 const config: CrudConfig = {
@@ -68,7 +55,7 @@ const config: CrudConfig = {
     { label: "Qty", num: true, render: (r) => `${qty(r.qty)} ${r.unit ?? ""}` },
     { label: "Available", num: true, render: (r) => qty(r.stock?.available_qty) },
     { label: "Rate", num: true, render: (r) => money(r.price) },
-    { label: "Expiry", render: (r) => expiryBadge(r.expiry_date) },
+    { label: "Expiry", render: (r) => <ExpiryBadge date={r.expiry_date} /> },
   ],
   defaults: { status: true, purchase_date: new Date().toISOString().slice(0, 10) },
   fields: (lk) => [

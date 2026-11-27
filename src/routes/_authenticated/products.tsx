@@ -6,6 +6,8 @@ import { pageHead } from "@/lib/meta";
 import { tableSource } from "@/lib/db";
 import { GST_RATES } from "@/lib/states";
 
+const PRODUCT_UNITS = ["MTR", "LTR", "KG", "GM", "NOs OF BAG", "BOXS", "ROLL SQAURE", "METERS"];
+
 const config: CrudConfig = {
   title: "Products",
   description: "Raw materials you purchase and finished goods you produce and sell.",
@@ -31,7 +33,7 @@ const config: CrudConfig = {
   ],
   defaults: { type: "purchase", status: true, gst_rate: "0" },
   toForm: (r) => ({ ...r, gst_rate: String(Number(r.gst_rate ?? 0)) }),
-  fields: () => [
+  fields: (_lk, editing) => [
     { name: "name", label: "Name", type: "text", required: true },
     {
       name: "type",
@@ -43,7 +45,17 @@ const config: CrudConfig = {
         { value: "sales", label: "Finished good (sold)" },
       ],
     },
-    { name: "unit", label: "Unit", type: "text" },
+    {
+      name: "unit",
+      label: "Unit",
+      type: "select",
+      options: [
+        ...PRODUCT_UNITS.map((unit) => ({ value: unit, label: unit })),
+        ...(editing?.unit && !PRODUCT_UNITS.includes(editing.unit)
+          ? [{ value: editing.unit, label: editing.unit }]
+          : []),
+      ],
+    },
     { name: "price", label: "Price", type: "number" },
     { name: "qty", label: "Opening qty", type: "number" },
     { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
@@ -70,7 +82,17 @@ const config: CrudConfig = {
     gst_rate: n(v.gst_rate) ?? 0,
   }),
   searchText: (r) => `${r.name} ${r.barcode ?? ""} ${r.hsn_code ?? ""} ${r.description ?? ""}`,
-  exportRow: (r) => ({ name: r.name, type: r.type, barcode: r.barcode, hsn: r.hsn_code, gst_rate: r.gst_rate, unit: r.unit, qty: r.qty, price: r.price, status: r.status }),
+  exportRow: (r) => ({
+    name: r.name,
+    type: r.type,
+    barcode: r.barcode,
+    hsn: r.hsn_code,
+    gst_rate: r.gst_rate,
+    unit: r.unit,
+    qty: r.qty,
+    price: r.price,
+    status: r.status,
+  }),
 };
 
 export const Route = createFileRoute("/_authenticated/products")({

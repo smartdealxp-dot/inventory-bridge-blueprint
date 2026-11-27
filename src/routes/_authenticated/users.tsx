@@ -1,9 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
-import { ROLE_LABEL, type AppRole } from "@/hooks/use-me";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
+import { createManagedUser } from "@/lib/users.functions";
+import type { NewUserInput } from "@/lib/user-validation";
 
 export const Route = createFileRoute("/_authenticated/users")({
   head: () => pageHead("Users", "People who can sign in and their roles."),
@@ -11,7 +33,10 @@ export const Route = createFileRoute("/_authenticated/users")({
 });
 
 async function load() {
-  const [profiles, roles] = await Promise.all([rowsOf("profiles", "*", (q) => q.order("created_at")), rowsOf("user_roles")]);
+  const [profiles, roles] = await Promise.all([
+    rowsOf("profiles", "*", (q) => q.order("created_at")),
+    rowsOf("user_roles"),
+  ]);
   return profiles.map((p) => ({
     ...p,
     roles: roles.filter((r) => r.user_id === p.id).map((r) => ROLE_LABEL[r.role as AppRole]),
@@ -19,10 +44,56 @@ async function load() {
 }
 
 function Users() {
+  const qc = useQueryClient();
+  const me = useMe();
   const d = useQuery({ queryKey: ["users"], queryFn: load });
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<NewUserInput>({
+    name: "",
+    email: "",
+    mobile: "",
+    password: "",
+    role: "user",
+  });
+  const create = useMutation({
+    mutationFn: () => createManagedUser({ data: values }),
+    onSuccess: (user) => {
+      toast.success(`Account created for ${user.email}`);
+      setOpen(false);
+      setValues({ name: "", email: "", mobile: "", password: "", role: "user" });
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  if (!me.data?.isAdmin)
+    return (
+      <Panel className="p-8 text-center text-sm text-muted-foreground">
+        Only admins can manage user accounts.
+      </Panel>
+    );
+
   return (
     <>
-      <PageHeader title="Users" description="Everyone with a sign-in and their role." />
+      <PageHeader
+        title="Users"
+        description="Create sign-in accounts and assign one of the roles currently supported by the system."
+        actions={
+          <Button
+            variant="accent"
+            onClick={() => {
+              setValues({ name: "", email: "", mobile: "", password: "", role: "user" });
+              setOpen(true);
+            }}
+          >
+            <Plus className="size-4" /> Add user
+          </Button>
+        }
+      />
+      <p className="mb-3 text-xs text-muted-foreground">
+        Roles available now: Admin, Store manager, and User. Module-level permissions are not
+        configured yet.
+      </p>
       <Panel className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -36,12 +107,16 @@ function Users() {
           <tbody>
             {d.isLoading && (
               <tr>
-                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Loading…</td>
+                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                  Loading…
+                </td>
               </tr>
             )}
             {d.error && (
               <tr>
-                <td colSpan={4} className="px-3 py-8 text-center text-destructive">{(d.error as Error).message}</td>
+                <td colSpan={4} className="px-3 py-8 text-center text-destructive">
+                  {(d.error as Error).message}
+                </td>
               </tr>
             )}
             {(d.data ?? []).map((u) => (
@@ -55,6 +130,99 @@ function Users() {
           </tbody>
         </table>
       </Panel>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create user account</DialogTitle>
+          </DialogHeader>
+          <form
+            className="grid gap-4 sm:grid-cols-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              create.mutate();
+            }}
+          >
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-user-name">Name</Label>
+              <Input
+                id="new-user-name"
+                autoComplete="name"
+                value={values.name}
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, name: event.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-user-mobile">Mobile (optional)</Label>
+              <Input
+                id="new-user-mobile"
+                type="tel"
+                autoComplete="tel"
+                value={values.mobile}
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, mobile: event.target.value }))
+                }
+              />
+            </div>
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="new-user-email">Email / sign-in ID</Label>
+              <Input
+                id="new-user-email"
+                type="email"
+                autoComplete="email"
+                value={values.email}
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, email: event.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-user-password">Initial password</Label>
+              <Input
+                id="new-user-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                value={values.password}
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, password: event.target.value }))
+                }
+                required
+              />
+              <span className="text-xs text-muted-foreground">At least 10 characters</span>
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="new-user-role">Role</Label>
+              <Select
+                value={values.role}
+                onValueChange={(role: AppRole) => setValues((current) => ({ ...current, role }))}
+              >
+                <SelectTrigger id="new-user-role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(ROLE_LABEL) as AppRole[]).map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {ROLE_LABEL[role]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter className="sm:col-span-2">
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={create.isPending}>
+                {create.isPending ? "Creating…" : "Create account"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

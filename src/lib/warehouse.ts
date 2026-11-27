@@ -7,17 +7,26 @@ export type WarehouseMovementMeta = {
 };
 
 const PREFIX = "WH|";
+export const DEFAULT_WAREHOUSE_NAME = "Jamshedpur warehouse";
+
+export function warehouseDisplayName(name: string | null | undefined) {
+  const normalized = String(name ?? "").trim();
+  return !normalized || normalized.toLowerCase() === "main" ? DEFAULT_WAREHOUSE_NAME : normalized;
+}
 
 export function formatWarehouseNote(meta: WarehouseMovementMeta) {
-  const warehouse = String(meta.warehouse ?? "").replace(/\|/g, "/").trim() || "Main";
-  const extra = String(meta.note ?? "").replace(/\|/g, "/").trim();
+  const warehouse =
+    warehouseDisplayName(meta.warehouse).replace(/\|/g, "/").trim() || DEFAULT_WAREHOUSE_NAME;
+  const extra = String(meta.note ?? "")
+    .replace(/\|/g, "/")
+    .trim();
   return `${PREFIX}${warehouse}|${meta.direction === "out" ? "OUT" : "IN"}|${extra}`;
 }
 
 export function parseWarehouseNote(note: string | null | undefined): WarehouseMovementMeta | null {
   if (!note || !note.startsWith(PREFIX)) return null;
   const parts = note.slice(PREFIX.length).split("|");
-  const warehouse = (parts[0] ?? "").trim() || "Main";
+  const warehouse = (parts[0] ?? "").trim() || DEFAULT_WAREHOUSE_NAME;
   const dir = (parts[1] ?? "").trim().toUpperCase();
   const extra = parts.slice(2).join("|").trim();
   return {

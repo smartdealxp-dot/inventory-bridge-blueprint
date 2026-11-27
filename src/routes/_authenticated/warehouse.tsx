@@ -9,12 +9,24 @@ import { ProductScanDetails, type ProductScanInfo } from "@/components/product-s
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { qty } from "@/lib/stock";
-import { formatWarehouseNote, parseWarehouseNote, warehouseQtyChange } from "@/lib/warehouse";
+import {
+  DEFAULT_WAREHOUSE_NAME,
+  formatWarehouseNote,
+  parseWarehouseNote,
+  warehouseDisplayName,
+  warehouseQtyChange,
+} from "@/lib/warehouse";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/warehouse")({
@@ -46,8 +58,8 @@ function WarehousePage() {
   const me = useMe();
   const [mode, setMode] = useState<Mode>("in");
   const [warehouse, setWarehouse] = useState(() => {
-    if (typeof window === "undefined") return "Main";
-    return localStorage.getItem("warehouse:last") || "Main";
+    if (typeof window === "undefined") return DEFAULT_WAREHOUSE_NAME;
+    return warehouseDisplayName(localStorage.getItem("warehouse:last"));
   });
   const [step, setStep] = useState("1");
   const [note, setNote] = useState("");
@@ -77,7 +89,8 @@ function WarehousePage() {
       rowsOf(
         "stock_movements",
         "*, product:products(name,unit,barcode,price,type,hsn_code,gst_rate,description)",
-        (q) => q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
+        (q) =>
+          q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
       ),
   });
 
@@ -86,11 +99,19 @@ function WarehousePage() {
     [products.data],
   );
   const selectedProduct = (products.data ?? []).find((p) => String(p.id) === productId) as
-    | (ProductScanInfo & { id: number; current_qty?: number | null })
-    | undefined;
+    (ProductScanInfo & { id: number; current_qty?: number | null }) | undefined;
   const warehouseNames = useMemo(
     () =>
-      [...new Set((recent.data ?? []).map((m) => parseWarehouseNote(m.note)?.warehouse).filter(Boolean) as string[])].sort(),
+      [
+        ...new Set(
+          (recent.data ?? [])
+            .map((m) => {
+              const meta = parseWarehouseNote(m.note);
+              return meta ? warehouseDisplayName(meta.warehouse) : null;
+            })
+            .filter(Boolean),
+        ),
+      ].sort(),
     [recent.data],
   );
 
@@ -99,7 +120,7 @@ function WarehousePage() {
 
   const record = useMutation({
     mutationFn: async (input: { code?: string; product?: Found | null }) => {
-      const wh = warehouse.trim() || "Main";
+      const wh = warehouse.trim() || DEFAULT_WAREHOUSE_NAME;
       if (typeof window !== "undefined") localStorage.setItem("warehouse:last", wh);
       let product = input.product ?? null;
       if (!product && input.code) {
@@ -116,7 +137,9 @@ function WarehousePage() {
       }
       if (!product) {
         throw new Error(
-          input.code ? `No product has barcode ${input.code}` : "Choose a product or scan a barcode.",
+          input.code
+            ? `No product has barcode ${input.code}`
+            : "Choose a product or scan a barcode.",
         );
       }
       let currentQty = Number(product.current_qty ?? NaN);
@@ -136,12 +159,16 @@ function WarehousePage() {
           note: formatWarehouseNote({ warehouse: wh, direction: mode, note }),
         }),
       );
-      return { product: { ...product, current_qty: currentQty }, change, after: currentQty + change };
+      return {
+        product: { ...product, current_qty: currentQty },
+        change,
+        after: currentQty + change,
+      };
     },
     onSuccess: (r) => {
       setLast(r);
       toast.success(
-        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} in ${warehouse.trim() || "Main"} warehouse`,
+        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} in ${warehouse.trim() || DEFAULT_WAREHOUSE_NAME}`,
       );
       refresh();
     },
@@ -152,7 +179,8 @@ function WarehousePage() {
   });
 
   const undo = useMutation({
-    mutationFn: async (id: number) => must(await supabase.from("stock_movements").delete().eq("id", id)),
+    mutationFn: async (id: number) =>
+      must(await supabase.from("stock_movements").delete().eq("id", id)),
     onSuccess: () => {
       toast.success("Warehouse entry removed");
       refresh();
@@ -198,7 +226,9 @@ function WarehousePage() {
               type="button"
               size="lg"
               variant={mode === "in" ? "default" : "outline"}
-              className={mode === "in" ? "bg-success text-success-foreground hover:bg-success/90" : ""}
+              className={
+                mode === "in" ? "bg-success text-success-foreground hover:bg-success/90" : ""
+              }
               onClick={() => setMode("in")}
             >
               <ArrowDownToLine className="size-4" /> Warehouse stock in (+)
@@ -219,7 +249,7 @@ function WarehousePage() {
               <Input
                 id="warehouse-name"
                 list="warehouse-names"
-                placeholder="e.g. Main godown"
+                placeholder="e.g. Jamshedpur warehouse"
                 value={warehouse}
                 onChange={(e) => setWarehouse(e.target.value)}
               />
@@ -259,8 +289,9 @@ function WarehousePage() {
               onScan={(code) => record.mutate({ code })}
             />
             <p className="text-xs text-muted-foreground">
-              Barcode scan records <strong>{mode === "in" ? "stock in" : "stock out"}</strong> of {qty(Number(step) || 0)}{" "}
-              for <strong>{warehouse.trim() || "Main"}</strong>.
+              Barcode scan records <strong>{mode === "in" ? "stock in" : "stock out"}</strong> of{" "}
+              {qty(Number(step) || 0)} for{" "}
+              <strong>{warehouse.trim() || DEFAULT_WAREHOUSE_NAME}</strong>.
             </p>
           </div>
 
@@ -285,7 +316,8 @@ function WarehousePage() {
               variant="outline"
               disabled={!productId || record.isPending}
               onClick={() => {
-                const product = (products.data ?? []).find((p) => String(p.id) === productId) as Found | undefined;
+                const product = (products.data ?? []).find((p) => String(p.id) === productId) as
+                  Found | undefined;
                 if (product) record.mutate({ product });
               }}
             >
@@ -312,20 +344,27 @@ function WarehousePage() {
         </Panel>
 
         <Panel className="p-5">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">Last warehouse entry</div>
+          <div className="text-xs uppercase tracking-wider text-muted-foreground">
+            Last warehouse entry
+          </div>
           {last ? (
             <div className="mt-3 space-y-3">
               <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
-              <div className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}>
+              <div
+                className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
+              >
                 {last.change > 0 ? "+" : ""}
                 {qty(last.change)}
               </div>
               <div className="text-sm text-muted-foreground">
-                {last.change > 0 ? "Added to" : "Removed from"} {warehouse.trim() || "Main"} warehouse
+                {last.change > 0 ? "Added to" : "Removed from"}{" "}
+                {warehouse.trim() || DEFAULT_WAREHOUSE_NAME}
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-sm text-muted-foreground">Scan a barcode or record a product to see details here.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Scan a barcode or record a product to see details here.
+            </p>
           )}
         </Panel>
       </div>
@@ -387,11 +426,15 @@ function WarehousePage() {
                     <td className="px-3 py-2 text-muted-foreground">
                       {new Date(m.created_at).toLocaleString("en-IN")}
                     </td>
-                    <td className="px-3 py-2 font-medium">{meta?.warehouse ?? "—"}</td>
+                    <td className="px-3 py-2 font-medium">
+                      {meta ? warehouseDisplayName(meta.warehouse) : "—"}
+                    </td>
                     <td className="px-3 py-2">{change >= 0 ? "Stock in" : "Stock out"}</td>
                     <td className="px-3 py-2">{m.product?.name ?? "—"}</td>
                     <td className="num px-3 py-2">{m.product?.barcode ?? "—"}</td>
-                    <td className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}>
+                    <td
+                      className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}
+                    >
                       {change > 0 ? "+" : ""}
                       {qty(change)} {m.product?.unit ?? ""}
                     </td>
