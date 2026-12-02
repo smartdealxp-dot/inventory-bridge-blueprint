@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Download, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { FieldInput, type Field, type Values } from "@/components/crud-page";
@@ -41,7 +41,7 @@ async function loadProductions() {
   const [rows, stock] = await Promise.all([
     rowsOf(
       "productions",
-      "*, product:products(name), customer:customers(name), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name))",
+      "*, product:products(name), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("production_stock", "production_id, available_qty, sold_qty"),
@@ -50,15 +50,15 @@ async function loadProductions() {
   return rows.map((r) => ({ ...r, stock: by.get(r.id) }));
 }
 
+type ProductionRow = Awaited<ReturnType<typeof loadProductions>>[number];
+
 async function loadLookups() {
   const [products, customers, lots, raw] = await Promise.all([
     rowsOf("products", "id,name,unit,barcode", (q) =>
       q.eq("type", "sales").eq("status", true).order("name"),
     ),
     rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
-    rowsOf("purchase_stock", "*", (q) =>
-      q.gt("available_qty", 0).order("purchase_date", { ascending: true }),
-    ),
+    rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("products", "id,name,barcode", (q) => q.eq("type", "purchase")),
   ]);
   const rn = new Map(raw.map((p) => [p.id, p.name]));
@@ -68,6 +68,9 @@ async function loadLookups() {
     lots: lots.map((l) => ({
       value: String(l.purchase_id),
       label: `${rn.get(l.product_id)} · lot ${l.batch_no ?? "—"} (${qty(l.available_qty)} ${l.unit ?? ""} left)`,
+      productName: rn.get(l.product_id) ?? "Raw material",
+      batch_no: l.batch_no,
+      unit: l.unit,
       available: Number(l.available_qty),
       barcode: raw.find((p) => p.id === l.product_id)?.barcode,
     })),
@@ -81,10 +84,27 @@ function ProductionPage() {
   const list = useQuery({ queryKey: ["productions"], queryFn: loadProductions });
   const lk = useQuery({ queryKey: ["lookups", "production"], queryFn: loadLookups });
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<ProductionRow | null>(null);
   const [values, setValues] = useState<Values>({});
   const [materials, setMaterials] = useState<Material[]>([]);
   const [search, setSearch] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  const previousUsage = new Map<string, number>();
+  for (const material of editing?.production_materials ?? []) {
+    const purchaseId = String(material.purchase_id);
+    previousUsage.set(purchaseId, (previousUsage.get(purchaseId) ?? 0) + Number(material.used_qty));
+  }
+  const formLots = (lk.data?.lots ?? [])
+    .map((lot) => {
+      const available = lot.available + (previousUsage.get(lot.value) ?? 0);
+      return {
+        ...lot,
+        available,
+        label: `${lot.productName} · lot ${lot.batch_no ?? "—"} (${qty(available)} ${lot.unit ?? ""} available)`,
+      };
+    })
+    .filter((lot) => lot.available > 0);
 
   const refresh = () =>
     ["productions", "lookups", "purchases", "dashboard", "stock"].forEach((k) =>
@@ -92,23 +112,33 @@ function ProductionPage() {
     );
 
   const save = useMutation({
-    mutationFn: () => {
-      const error = quantityError(values.qty) || materialError(materials, lk.data?.lots ?? []);
+    mutationFn: async () => {
+      const error = quantityError(values.qty) || materialError(materials, formLots);
       if (error) throw new Error(error);
       if (!values.product_id || !String(values.batch_no ?? "").trim())
         throw new Error("Choose a finished good and enter a batch number.");
-      return rpc<number>("create_production", {
-        p: values,
-        materials,
-      });
+      if (editing) {
+        await rpc("update_production", {
+          p: { ...values, id: editing.id },
+          materials,
+        });
+        return { id: editing.id, wasUpdate: true };
+      }
+      return {
+        id: await rpc<number>("create_production", { p: values, materials }),
+        wasUpdate: false,
+      };
     },
-    onSuccess: (id) => {
-      toast.success("Production batch saved");
+    onSuccess: ({ id, wasUpdate }) => {
+      toast.success(`Production batch ${wasUpdate ? "updated" : "saved"}`);
       setOpen(false);
+      setEditing(null);
       refresh();
       void syncTallyRecord("production", id).catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "Unknown Tally sync error.";
-        toast.error(`Production batch saved, but Tally sync failed: ${message}`);
+        toast.error(
+          `Production batch ${wasUpdate ? "updated" : "saved"}, but Tally sync failed: ${message}`,
+        );
       });
     },
     onError: (e: Error) => {
@@ -158,6 +188,36 @@ function ProductionPage() {
       .includes(search.toLowerCase()),
   );
 
+  const openNew = () => {
+    setEditing(null);
+    setFormError(null);
+    setValues({ manufactured_on: new Date().toISOString().slice(0, 10) });
+    setMaterials([{ purchase_id: "", used_qty: "" }]);
+    setOpen(true);
+  };
+
+  const openEdit = (row: ProductionRow) => {
+    setEditing(row);
+    setFormError(null);
+    setValues({
+      product_id: String(row.product_id),
+      batch_no: row.batch_no ?? "",
+      qty: String(row.qty ?? ""),
+      unit: row.unit ?? "",
+      manufactured_on: row.manufactured_on?.slice(0, 10) ?? "",
+      operator_name: row.operator_name ?? "",
+      customer_id: row.customer_id == null ? "" : String(row.customer_id),
+      description: row.description ?? "",
+    });
+    setMaterials(
+      (row.production_materials ?? []).map((material: Material) => ({
+        purchase_id: String(material.purchase_id),
+        used_qty: String(material.used_qty),
+      })),
+    );
+    setOpen(true);
+  };
+
   return (
     <>
       <PageHeader
@@ -186,15 +246,7 @@ function ProductionPage() {
               <Download className="size-4" /> Export
             </Button>
             {isAdmin && (
-              <Button
-                variant="accent"
-                onClick={() => {
-                  setFormError(null);
-                  setValues({ manufactured_on: new Date().toISOString().slice(0, 10) });
-                  setMaterials([{ purchase_id: "", used_qty: "" }]);
-                  setOpen(true);
-                }}
-              >
+              <Button variant="accent" onClick={openNew}>
                 <Plus className="size-4" /> New batch
               </Button>
             )}
@@ -225,7 +277,7 @@ function ProductionPage() {
                 <th className="px-3 py-2 text-right font-medium">Produced</th>
                 <th className="px-3 py-2 text-right font-medium">Available</th>
                 <th className="px-3 py-2 font-medium">Operator</th>
-                {isAdmin && <th className="w-12" />}
+                {isAdmin && <th className="w-24" />}
               </tr>
             </thead>
             <tbody>
@@ -279,25 +331,35 @@ function ProductionPage() {
                   <td className="px-3 py-2">{r.operator_name ?? "—"}</td>
                   {isAdmin && (
                     <td className="px-2 py-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Delete batch"
-                        onClick={() => {
-                          if (Number(r.stock?.sold_qty) > 0) {
-                            toast.error("This batch has sales — delete those first.");
-                            return;
-                          }
-                          if (
-                            confirm(
-                              `Delete batch ${r.batch_no ?? r.id}? Raw material goes back to its lots.`,
+                      <div className="flex">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Edit batch"
+                          onClick={() => openEdit(r)}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete batch"
+                          onClick={() => {
+                            if (Number(r.stock?.sold_qty) > 0) {
+                              toast.error("This batch has sales — delete those first.");
+                              return;
+                            }
+                            if (
+                              confirm(
+                                `Delete batch ${r.batch_no ?? r.id}? Raw material goes back to its lots.`,
+                              )
                             )
-                          )
-                            remove.mutate(r.id);
-                        }}
-                      >
-                        <Trash2 className="size-4 text-destructive" />
-                      </Button>
+                              remove.mutate(r.id);
+                          }}
+                        >
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -310,7 +372,7 @@ function ProductionPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>New production batch</DialogTitle>
+            <DialogTitle>{editing ? "Edit" : "New"} production batch</DialogTitle>
           </DialogHeader>
           <form
             className="grid gap-4 sm:grid-cols-2"
@@ -332,7 +394,7 @@ function ProductionPage() {
                 autoFocus={false}
                 busy={save.isPending || lk.isLoading}
                 onScan={(code) => {
-                  const lot = lk.data?.lots.find((l) => l.barcode === code);
+                  const lot = formLots.find((l) => l.barcode === code);
                   if (!lot) {
                     toast.error("No available raw material lot matches this barcode.");
                     return;
@@ -367,7 +429,7 @@ function ProductionPage() {
                 </Button>
               </div>
               {materials.map((m, i) => {
-                const lot = lk.data?.lots.find((l) => l.value === m.purchase_id);
+                const lot = formLots.find((l) => l.value === m.purchase_id);
                 const over =
                   lot &&
                   materials
@@ -388,7 +450,7 @@ function ProductionPage() {
                           <SelectValue placeholder="Choose a purchase lot (oldest first)" />
                         </SelectTrigger>
                         <SelectContent>
-                          {(lk.data?.lots ?? []).map((l) => (
+                          {formLots.map((l) => (
                             <SelectItem key={l.value} value={l.value}>
                               {l.label}
                             </SelectItem>
@@ -438,7 +500,7 @@ function ProductionPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={save.isPending || lk.isLoading || !!lk.error}>
-                {save.isPending ? "Saving…" : "Save batch"}
+                {save.isPending ? "Saving…" : editing ? "Update batch" : "Save batch"}
               </Button>
             </DialogFooter>
           </form>

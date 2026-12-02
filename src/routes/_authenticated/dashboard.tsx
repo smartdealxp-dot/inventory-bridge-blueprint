@@ -95,6 +95,7 @@ async function load() {
     ...sales.map((row) => ({
       key: `sale-${row.id}`,
       kind: "Sale",
+      to: "/sales" as const,
       party: row.customer?.name,
       product: row.product?.name,
       date: row.created_at ?? row.sale_date,
@@ -105,6 +106,7 @@ async function load() {
     ...purchases.map((row) => ({
       key: `purchase-${row.id}`,
       kind: "Purchase",
+      to: "/purchases" as const,
       party: row.supplier?.name,
       product: row.product?.name,
       date: row.created_at ?? row.purchase_date,
@@ -115,6 +117,7 @@ async function load() {
     ...saleReturns.map((row) => ({
       key: `sale-return-${row.id}`,
       kind: "Sales return",
+      to: "/sales-returns" as const,
       party: row.customer?.name,
       product: row.product?.name,
       date: row.created_at,
@@ -125,6 +128,7 @@ async function load() {
     ...purchaseReturns.map((row) => ({
       key: `purchase-return-${row.id}`,
       kind: "Purchase return",
+      to: "/purchase-returns" as const,
       party: row.supplier?.name,
       product: row.product?.name,
       date: row.created_at,
@@ -182,6 +186,8 @@ function Dashboard() {
   const d = useQuery({ queryKey: ["dashboard"], queryFn: load });
   const me = useMe();
   const data = d.data;
+  const canManage = !!me.data?.canManage;
+  const isAdmin = !!me.data?.isAdmin;
   const firstName = me.data?.user.name.trim().split(/\s+/)[0];
   const greeting =
     new Date().getHours() < 12
@@ -259,7 +265,11 @@ function Dashboard() {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-xl border border-sidebar-border bg-sidebar-accent/70 p-4">
+            <Link
+              to="/reports"
+              aria-label="View sales reports"
+              className="rounded-xl border border-sidebar-border bg-sidebar-accent/70 p-4 transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary"
+            >
               <div className="flex items-center justify-between text-xs uppercase tracking-wider text-sidebar-foreground/65">
                 Month-to-date sales
                 <Receipt className="size-4 text-sidebar-primary" />
@@ -270,8 +280,12 @@ function Dashboard() {
               <div className="mt-1 text-xs text-sidebar-foreground/60">
                 {data ? `${data.monthSalesCount} recorded sales` : "Loading sales"}
               </div>
-            </div>
-            <div className="rounded-xl border border-sidebar-border bg-sidebar-accent/70 p-4">
+            </Link>
+            <Link
+              to="/reports"
+              aria-label="View returns reports"
+              className="rounded-xl border border-sidebar-border bg-sidebar-accent/70 p-4 transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary"
+            >
               <div className="flex items-center justify-between text-xs uppercase tracking-wider text-sidebar-foreground/65">
                 Customer returns this month
                 <Undo2 className="size-4 text-sidebar-primary" />
@@ -282,7 +296,7 @@ function Dashboard() {
               <div className="mt-1 text-xs text-sidebar-foreground/60">
                 Credit value of returned finished goods
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       </Panel>
@@ -296,6 +310,7 @@ function Dashboard() {
             icon: Package,
             tone: "text-primary",
             bg: "bg-primary/10",
+            to: canManage ? ("/warehouse" as const) : ("/reports" as const),
           },
           {
             label: "Finished goods available",
@@ -304,6 +319,7 @@ function Dashboard() {
             icon: Boxes,
             tone: "text-success",
             bg: "bg-success/10",
+            to: isAdmin ? ("/production" as const) : ("/reports" as const),
           },
           {
             label: "Purchase value this month",
@@ -312,6 +328,7 @@ function Dashboard() {
             icon: ShoppingCart,
             tone: "text-accent",
             bg: "bg-accent/15",
+            to: canManage ? ("/purchases" as const) : ("/reports" as const),
           },
           {
             label: "Expiry alerts",
@@ -320,23 +337,27 @@ function Dashboard() {
             icon: Undo2,
             tone: data?.expiring.length ? "text-destructive" : "text-success",
             bg: data?.expiring.length ? "bg-destructive/10" : "bg-success/10",
+            to: canManage ? ("/purchases" as const) : ("/reports" as const),
           },
         ].map((stat) => (
-          <Panel
+          <Link
             key={stat.label}
-            className="flex min-w-0 items-start gap-3 p-4 transition-shadow hover:shadow-md"
+            to={stat.to}
+            className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div
-              className={`grid size-10 shrink-0 place-items-center rounded-lg ${stat.bg} ${stat.tone}`}
-            >
-              <stat.icon className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-muted-foreground">{stat.label}</div>
-              <div className="num mt-1 truncate text-2xl font-semibold">{stat.value}</div>
-              <div className="mt-1 truncate text-xs text-muted-foreground">{stat.note}</div>
-            </div>
-          </Panel>
+            <Panel className="flex min-w-0 items-start gap-3 p-4 transition-shadow hover:shadow-md">
+              <div
+                className={`grid size-10 shrink-0 place-items-center rounded-lg ${stat.bg} ${stat.tone}`}
+              >
+                <stat.icon className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-muted-foreground">{stat.label}</div>
+                <div className="num mt-1 truncate text-2xl font-semibold">{stat.value}</div>
+                <div className="mt-1 truncate text-xs text-muted-foreground">{stat.note}</div>
+              </div>
+            </Panel>
+          </Link>
         ))}
       </div>
 
@@ -368,7 +389,9 @@ function Dashboard() {
         <Panel className="min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b p-4">
             <div>
-              <h2 className="font-semibold">Purchase & sales trend</h2>
+              <Link to="/reports" className="font-semibold hover:text-primary hover:underline">
+                Purchase & sales trend
+              </Link>
               <p className="mt-1 text-xs text-muted-foreground">
                 Monthly value over the last six months
               </p>
@@ -441,7 +464,10 @@ function Dashboard() {
             <Boxes className="size-5 text-muted-foreground" />
           </div>
           <div className="space-y-3 p-4">
-            <div className="rounded-xl bg-muted/60 p-4">
+            <Link
+              to={canManage ? "/warehouse" : "/reports"}
+              className="block rounded-xl bg-muted/60 p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Package className="size-4 text-primary" /> Raw materials
               </div>
@@ -449,8 +475,11 @@ function Dashboard() {
               <div className="mt-1 text-xs text-muted-foreground">
                 {data?.rawLots ?? "—"} lots with stock available
               </div>
-            </div>
-            <div className="rounded-xl bg-muted/60 p-4">
+            </Link>
+            <Link
+              to={isAdmin ? "/production" : "/reports"}
+              className="block rounded-xl bg-muted/60 p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Factory className="size-4 text-success" /> Finished goods
               </div>
@@ -460,7 +489,7 @@ function Dashboard() {
               <div className="mt-1 text-xs text-muted-foreground">
                 {data?.openBatches ?? "—"} batches with stock available
               </div>
-            </div>
+            </Link>
             <Link
               to="/reports"
               className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
@@ -478,7 +507,10 @@ function Dashboard() {
               <h2 className="font-semibold">Expiry watch</h2>
               <p className="mt-1 text-xs text-muted-foreground">Lots that need attention soon</p>
             </div>
-            <Link to="/purchases" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              to={canManage ? "/purchases" : "/reports"}
+              className="text-xs font-medium text-primary hover:underline"
+            >
               View purchases
             </Link>
           </div>
@@ -495,27 +527,32 @@ function Dashboard() {
           ) : (
             <ul className="divide-y">
               {data.expiring.slice(0, 5).map((lot) => (
-                <li key={lot.purchase_id} className="flex items-center gap-3 px-4 py-3">
-                  <span
-                    className={`grid size-9 shrink-0 place-items-center rounded-lg ${lot.days < 0 ? "bg-destructive/10 text-destructive" : "bg-warning/20 text-warning"}`}
+                <li key={lot.purchase_id}>
+                  <Link
+                    to={canManage ? "/purchases" : "/reports"}
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
-                    <Undo2 className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {lot.batch_no ?? "No lot number"}
+                    <span
+                      className={`grid size-9 shrink-0 place-items-center rounded-lg ${lot.days < 0 ? "bg-destructive/10 text-destructive" : "bg-warning/20 text-warning"}`}
+                    >
+                      <Undo2 className="size-4" />
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {qty(lot.available_qty)} {lot.unit ?? ""} available
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {lot.batch_no ?? "No lot number"}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {qty(lot.available_qty)} {lot.unit ?? ""} available
+                      </span>
                     </span>
-                  </span>
-                  <Badge variant={lot.days < 0 ? "destructive" : "outline"}>
-                    {lot.days < 0
-                      ? `${Math.abs(lot.days)}d overdue`
-                      : lot.days === 0
-                        ? "Today"
-                        : `${lot.days}d left`}
-                  </Badge>
+                    <Badge variant={lot.days < 0 ? "destructive" : "outline"}>
+                      {lot.days < 0
+                        ? `${Math.abs(lot.days)}d overdue`
+                        : lot.days === 0
+                          ? "Today"
+                          : `${lot.days}d left`}
+                    </Badge>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -545,31 +582,36 @@ function Dashboard() {
           ) : (
             <ul className="divide-y">
               {data.activity.slice(0, 6).map((item) => (
-                <li key={item.key} className="flex items-center gap-3 px-4 py-3">
-                  <span
-                    className={`grid size-9 shrink-0 place-items-center rounded-lg bg-muted ${item.tone}`}
+                <li key={item.key}>
+                  <Link
+                    to={canManage ? item.to : "/reports"}
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
-                    <item.icon className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {item.party || item.kind}
+                    <span
+                      className={`grid size-9 shrink-0 place-items-center rounded-lg bg-muted ${item.tone}`}
+                    >
+                      <item.icon className="size-4" />
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {item.kind} · {item.product || "Inventory"}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {item.party || item.kind}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.kind} · {item.product || "Inventory"}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-right">
-                    <span className="num block text-sm font-medium">₹{money(item.amount)}</span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {item.date
-                        ? new Date(item.date).toLocaleDateString("en-IN", {
-                            day: "2-digit",
-                            month: "short",
-                          })
-                        : ""}
+                    <span className="text-right">
+                      <span className="num block text-sm font-medium">₹{money(item.amount)}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {item.date
+                          ? new Date(item.date).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                            })
+                          : ""}
+                      </span>
                     </span>
-                  </span>
+                  </Link>
                 </li>
               ))}
             </ul>
