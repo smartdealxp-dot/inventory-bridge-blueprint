@@ -29,6 +29,7 @@ export type Database = {
           terms: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bank_details?: string | null
@@ -73,6 +74,7 @@ export type Database = {
           status: boolean
           v_code: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           contact?: string | null
@@ -108,6 +110,7 @@ export type Database = {
           name: string
           status: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -128,6 +131,7 @@ export type Database = {
           invoice_type: string
           last_no: number
         }
+        ComputedFields: never
         Insert: {
           fy: string
           invoice_type: string
@@ -162,6 +166,7 @@ export type Database = {
           taxable: number
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           barcode?: string | null
@@ -257,6 +262,7 @@ export type Database = {
           tax_mode: string
           taxable_total: number
         }
+        ComputedFields: never
         Insert: {
           cgst_total?: number
           created_at?: string
@@ -338,6 +344,7 @@ export type Database = {
           used_price: number | null
           used_qty: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -432,6 +439,7 @@ export type Database = {
           status: boolean
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -497,6 +505,7 @@ export type Database = {
           type: string
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           created_at?: string
@@ -539,6 +548,7 @@ export type Database = {
           name: string | null
           status: boolean
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -586,6 +596,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -669,6 +680,7 @@ export type Database = {
           supplier_id: number
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -741,6 +753,7 @@ export type Database = {
           status: boolean
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: number
@@ -826,6 +839,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: number
@@ -914,6 +928,7 @@ export type Database = {
           product_id: number
           qty_change: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -970,6 +985,7 @@ export type Database = {
           status: boolean
           vendor_code: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           contact?: string | null
@@ -1000,6 +1016,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1019,6 +1036,7 @@ export type Database = {
           current_qty: number | null
           product_id: number | null
         }
+        ComputedFields: never
         Insert: {
           current_qty?: never
           product_id?: number | null
@@ -1042,6 +1060,7 @@ export type Database = {
           sold_qty: number | null
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           available_qty?: never
           batch_no?: string | null
@@ -1106,6 +1125,7 @@ export type Database = {
           unit: string | null
           used_qty: number | null
         }
+        ComputedFields: never
         Insert: {
           available_qty?: never
           batch_no?: string | null
