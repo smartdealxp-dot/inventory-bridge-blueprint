@@ -5,8 +5,13 @@ import { Download, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { FieldInput, type Field, type Values } from "@/components/crud-page";
+import {
+  ProductionDetailsDialog,
+  type ProductionDetail,
+  type ProductionSubProductDetail,
+} from "@/components/production-details";
+import { ScanBox } from "@/components/scan-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -22,13 +28,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
-import { must, rowsOf, rpc, toOptions } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
+import { must, rowsOf, rpc, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { downloadCsv, qty } from "@/lib/stock";
-import { ScanBox } from "@/components/scan-box";
-import { materialError, quantityError } from "@/lib/transaction-rules";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
+import {
+  addScannedSubProduct,
+  materialError,
+  quantityError,
+  subProductError,
+  type SubProductLine,
+} from "@/lib/transaction-rules";
 
 export const Route = createFileRoute("/_authenticated/production")({
   head: () => pageHead("Production", "Turn raw material lots into finished goods batches."),
@@ -41,7 +52,7 @@ async function loadProductions() {
   const [rows, stock] = await Promise.all([
     rowsOf(
       "productions",
-      "*, product:products(name), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name))",
+      "*, product:products(name), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, created_at, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("production_stock", "production_id, available_qty, sold_qty"),
@@ -53,26 +64,33 @@ async function loadProductions() {
 type ProductionRow = Awaited<ReturnType<typeof loadProductions>>[number];
 
 async function loadLookups() {
-  const [products, customers, lots, raw] = await Promise.all([
+  const [products, customers, lots, raw, stockProducts, stock] = await Promise.all([
     rowsOf("products", "id,name,unit,barcode", (q) =>
       q.eq("type", "sales").eq("status", true).order("name"),
     ),
     rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("products", "id,name,barcode", (q) => q.eq("type", "purchase")),
+    rowsOf("products", "id,name,barcode,unit", (q) => q.eq("status", true).order("name")),
+    rowsOf("product_stock", "product_id,current_qty"),
   ]);
-  const rn = new Map(raw.map((p) => [p.id, p.name]));
+  const rawNames = new Map(raw.map((p) => [p.id, p.name]));
+  const currentStock = new Map(stock.map((item) => [item.product_id, Number(item.current_qty)]));
   return {
     products: toOptions(products, (r) => r.name),
     customers: toOptions(customers, (r) => r.name),
-    lots: lots.map((l) => ({
-      value: String(l.purchase_id),
-      label: `${rn.get(l.product_id)} · lot ${l.batch_no ?? "—"} (${qty(l.available_qty)} ${l.unit ?? ""} left)`,
-      productName: rn.get(l.product_id) ?? "Raw material",
-      batch_no: l.batch_no,
-      unit: l.unit,
-      available: Number(l.available_qty),
-      barcode: raw.find((p) => p.id === l.product_id)?.barcode,
+    lots: lots.map((lot) => ({
+      value: String(lot.purchase_id),
+      label: `${rawNames.get(lot.product_id)} · lot ${lot.batch_no ?? "—"} (${qty(lot.available_qty)} ${lot.unit ?? ""} left)`,
+      productName: rawNames.get(lot.product_id) ?? "Raw material",
+      batch_no: lot.batch_no,
+      unit: lot.unit,
+      available: Number(lot.available_qty),
+      barcode: raw.find((p) => p.id === lot.product_id)?.barcode,
+    })),
+    stockProducts: stockProducts.map((product) => ({
+      ...product,
+      current_qty: currentStock.get(product.id) ?? 0,
     })),
   };
 }
@@ -85,8 +103,10 @@ function ProductionPage() {
   const lk = useQuery({ queryKey: ["lookups", "production"], queryFn: loadLookups });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ProductionRow | null>(null);
+  const [detail, setDetail] = useState<ProductionDetail | null>(null);
   const [values, setValues] = useState<Values>({});
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [subProducts, setSubProducts] = useState<SubProductLine[]>([]);
   const [search, setSearch] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -106,31 +126,59 @@ function ProductionPage() {
     })
     .filter((lot) => lot.available > 0);
 
+  const previousSubProductUsage = new Map<string, number>();
+  for (const subProduct of editing?.production_subproducts ?? []) {
+    const productId = String(subProduct.product_id);
+    previousSubProductUsage.set(
+      productId,
+      (previousSubProductUsage.get(productId) ?? 0) + Number(subProduct.qty),
+    );
+  }
+  const formStockProducts = (lk.data?.stockProducts ?? []).map((product) => ({
+    ...product,
+    available:
+      Number(product.current_qty) + (previousSubProductUsage.get(String(product.id)) ?? 0),
+  }));
+
   const refresh = () =>
-    ["productions", "lookups", "purchases", "dashboard", "stock"].forEach((k) =>
-      qc.invalidateQueries({ queryKey: [k] }),
+    ["productions", "lookups", "purchases", "dashboard", "stock", "products"].forEach((key) =>
+      qc.invalidateQueries({ queryKey: [key] }),
     );
 
   const save = useMutation({
     mutationFn: async () => {
-      const error = quantityError(values.qty) || materialError(materials, formLots);
+      const error =
+        quantityError(values.qty) ||
+        materialError(materials, formLots) ||
+        subProductError(
+          subProducts,
+          formStockProducts.map((product) => ({
+            id: String(product.id),
+            available: product.available,
+          })),
+        );
       if (error) throw new Error(error);
       if (!values.product_id || !String(values.batch_no ?? "").trim())
         throw new Error("Choose a finished good and enter a batch number.");
+      const payload = {
+        ...values,
+        subproducts: subProducts.map((subProduct) => ({
+          ...subProduct,
+          qty: Number(subProduct.qty),
+          weight: Number(subProduct.weight || 0),
+        })),
+      };
       if (editing) {
-        await rpc("update_production", {
-          p: { ...values, id: editing.id },
-          materials,
-        });
+        await rpc("update_production", { p: { ...payload, id: editing.id }, materials });
         return { id: editing.id, wasUpdate: true };
       }
       return {
-        id: await rpc<number>("create_production", { p: values, materials }),
+        id: await rpc<number>("create_production", { p: payload, materials }),
         wasUpdate: false,
       };
     },
     onSuccess: ({ id, wasUpdate }) => {
-      toast.success(`Production batch ${wasUpdate ? "updated" : "saved"}`);
+      toast.success(`Production batch ${wasUpdate ? "updated" : "saved"}; sub-product stock updated`);
       setOpen(false);
       setEditing(null);
       refresh();
@@ -141,9 +189,9 @@ function ProductionPage() {
         );
       });
     },
-    onError: (e: Error) => {
-      setFormError(e.message);
-      toast.error(e.message);
+    onError: (error: Error) => {
+      setFormError(error.message);
+      toast.error(error.message);
     },
   });
 
@@ -153,10 +201,11 @@ function ProductionPage() {
       return must(await supabase.from("productions").delete().eq("id", rowId));
     },
     onSuccess: () => {
-      toast.success("Batch deleted");
+      toast.success("Batch deleted; sub-product stock restored");
+      setDetail(null);
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (error: Error) => toast.error(error.message),
   });
 
   const fields: Field[] = [
@@ -166,7 +215,7 @@ function ProductionPage() {
       type: "select",
       required: true,
       options: lk.data?.products ?? [],
-      onPick: (o, set) => set({ unit: o?.data?.unit || "" }),
+      onPick: (option, set) => set({ unit: option?.data?.unit || "" }),
     },
     { name: "batch_no", label: "Batch no.", type: "text", required: true },
     { name: "qty", label: "Quantity produced", type: "number", required: true },
@@ -182,8 +231,10 @@ function ProductionPage() {
     { name: "description", label: "Notes", type: "textarea" },
   ];
 
-  const rows = (list.data ?? []).filter((r) =>
-    `${r.batch_no ?? ""} ${r.product?.name ?? ""} ${r.operator_name ?? ""}`
+  const rows = (list.data ?? []).filter((row) =>
+    `${row.batch_no ?? ""} ${row.product?.name ?? ""} ${row.operator_name ?? ""} ${(row.production_subproducts ?? [])
+      .map((subProduct: ProductionSubProductDetail) => subProduct.name)
+      .join(" ")}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
@@ -193,6 +244,7 @@ function ProductionPage() {
     setFormError(null);
     setValues({ manufactured_on: new Date().toISOString().slice(0, 10) });
     setMaterials([{ purchase_id: "", used_qty: "" }]);
+    setSubProducts([]);
     setOpen(true);
   };
 
@@ -215,14 +267,39 @@ function ProductionPage() {
         used_qty: String(material.used_qty),
       })),
     );
+    setSubProducts(
+      (row.production_subproducts ?? []).map((subProduct: ProductionSubProductDetail) => ({
+        product_id: String(subProduct.product_id ?? ""),
+        name: subProduct.name,
+        barcode: subProduct.barcode ?? "",
+        qty: String(subProduct.qty),
+        unit: subProduct.unit ?? "",
+        weight: String(subProduct.weight ?? 0),
+        weight_unit: subProduct.weight_unit === "g" ? "g" : "kg",
+      })),
+    );
     setOpen(true);
   };
+
+  const addBlankSubProduct = () =>
+    setSubProducts((all) => [
+      ...all,
+      {
+        product_id: "",
+        name: "",
+        barcode: "",
+        qty: "1",
+        unit: "",
+        weight: "0",
+        weight_unit: "kg",
+      },
+    ]);
 
   return (
     <>
       <PageHeader
         title="Production"
-        description="Each batch draws raw material from purchase lots and adds finished goods to stock."
+        description="Each batch draws raw material and linked sub-products from stock, with dated quantity and weight history."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -231,14 +308,20 @@ function ProductionPage() {
               onClick={() =>
                 downloadCsv(
                   "production",
-                  rows.map((r) => ({
-                    date: r.manufactured_on,
-                    batch: r.batch_no,
-                    product: r.product?.name,
-                    quantity: r.qty,
-                    unit: r.unit,
-                    available: r.stock?.available_qty,
-                    operator: r.operator_name,
+                  rows.map((row) => ({
+                    date: row.manufactured_on,
+                    batch: row.batch_no,
+                    product: row.product?.name,
+                    quantity: row.qty,
+                    unit: row.unit,
+                    available: row.stock?.available_qty,
+                    operator: row.operator_name,
+                    subproducts: (row.production_subproducts ?? [])
+                      .map(
+                        (subProduct: ProductionSubProductDetail) =>
+                          `${subProduct.name}: ${subProduct.qty} ${subProduct.unit ?? ""}, ${subProduct.weight} ${subProduct.weight_unit ?? "kg"}`,
+                      )
+                      .join(" | "),
                   })),
                 )
               }
@@ -257,9 +340,9 @@ function ProductionPage() {
         <div className="flex items-center gap-3 border-b p-3">
           <Input
             className="max-w-xs"
-            placeholder="Search batches…"
+            placeholder="Search batches or sub-products…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
           />
           <Button variant="ghost" size="icon" aria-label="Refresh production" onClick={refresh}>
             <RefreshCw className="size-4" />
@@ -274,6 +357,7 @@ function ProductionPage() {
                 <th className="px-3 py-2 font-medium">Batch</th>
                 <th className="px-3 py-2 font-medium">Product</th>
                 <th className="px-3 py-2 font-medium">Raw material used</th>
+                <th className="px-3 py-2 font-medium">Sub-products / weight</th>
                 <th className="px-3 py-2 text-right font-medium">Produced</th>
                 <th className="px-3 py-2 text-right font-medium">Available</th>
                 <th className="px-3 py-2 font-medium">Operator</th>
@@ -302,33 +386,56 @@ function ProductionPage() {
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b align-top last:border-0 hover:bg-muted/40">
-                  <td className="px-3 py-2">{r.manufactured_on?.slice(0, 10)}</td>
-                  <td className="num px-3 py-2">{r.batch_no ?? "—"}</td>
-                  <td className="px-3 py-2 font-medium">{r.product?.name}</td>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-b align-top last:border-0 hover:bg-muted/40">
+                  <td className="px-3 py-2">{row.manufactured_on?.slice(0, 10)}</td>
+                  <td className="num px-3 py-2">{row.batch_no ?? "—"}</td>
+                  <td className="px-3 py-2 font-medium">
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 font-medium"
+                      onClick={() => setDetail(row)}
+                    >
+                      {row.product?.name}
+                    </Button>
+                  </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">
-                    {(r.production_materials ?? []).map(
-                      (m: {
+                    {(row.production_materials ?? []).map(
+                      (material: {
                         id: number;
                         used_qty: number;
                         product?: { name: string };
                         purchase?: { batch_no: string; unit: string };
                       }) => (
-                        <div key={m.id}>
-                          {m.product?.name} · lot {m.purchase?.batch_no ?? "—"} ·{" "}
+                        <div key={material.id}>
+                          {material.product?.name} · lot {material.purchase?.batch_no ?? "—"} ·{" "}
                           <span className="num">
-                            {qty(m.used_qty)} {m.purchase?.unit ?? ""}
+                            {qty(material.used_qty)} {material.purchase?.unit ?? ""}
                           </span>
                         </div>
                       ),
                     )}
                   </td>
-                  <td className="num px-3 py-2 text-right">
-                    {qty(r.qty)} {r.unit ?? ""}
+                  <td className="px-3 py-2 text-xs text-muted-foreground">
+                    {row.production_subproducts?.length ? (
+                      row.production_subproducts.map((subProduct: ProductionSubProductDetail) => (
+                        <div key={subProduct.id}>
+                          <span className="font-medium text-foreground">{subProduct.name}</span> ·{" "}
+                          <span className="num">
+                            {qty(subProduct.qty)} {subProduct.unit ?? ""} · {qty(subProduct.weight)}{" "}
+                            {subProduct.weight_unit ?? "kg"}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      "—"
+                    )}
                   </td>
-                  <td className="num px-3 py-2 text-right">{qty(r.stock?.available_qty)}</td>
-                  <td className="px-3 py-2">{r.operator_name ?? "—"}</td>
+                  <td className="num px-3 py-2 text-right">
+                    {qty(row.qty)} {row.unit ?? ""}
+                  </td>
+                  <td className="num px-3 py-2 text-right">{qty(row.stock?.available_qty)}</td>
+                  <td className="px-3 py-2">{row.operator_name ?? "—"}</td>
                   {isAdmin && (
                     <td className="px-2 py-1">
                       <div className="flex">
@@ -336,7 +443,7 @@ function ProductionPage() {
                           size="icon"
                           variant="ghost"
                           aria-label="Edit batch"
-                          onClick={() => openEdit(r)}
+                          onClick={() => openEdit(row)}
                         >
                           <Pencil className="size-4" />
                         </Button>
@@ -345,16 +452,16 @@ function ProductionPage() {
                           variant="ghost"
                           aria-label="Delete batch"
                           onClick={() => {
-                            if (Number(r.stock?.sold_qty) > 0) {
+                            if (Number(row.stock?.sold_qty) > 0) {
                               toast.error("This batch has sales — delete those first.");
                               return;
                             }
                             if (
                               confirm(
-                                `Delete batch ${r.batch_no ?? r.id}? Raw material goes back to its lots.`,
+                                `Delete batch ${row.batch_no ?? row.id}? Raw material and sub-product stock will go back.`,
                               )
                             )
-                              remove.mutate(r.id);
+                              remove.mutate(row.id);
                           }}
                         >
                           <Trash2 className="size-4 text-destructive" />
@@ -370,47 +477,48 @@ function ProductionPage() {
       </Panel>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit" : "New"} production batch</DialogTitle>
           </DialogHeader>
           <form
             className="grid gap-4 sm:grid-cols-2"
-            onSubmit={(e) => {
-              e.preventDefault();
+            onSubmit={(event) => {
+              event.preventDefault();
               save.mutate();
             }}
           >
-            {fields.map((f) => (
+            {fields.map((field) => (
               <FieldInput
-                key={f.name}
-                field={f}
+                key={field.name}
+                field={field}
                 values={values}
-                set={(p) => setValues((v: Values) => ({ ...v, ...p }))}
+                set={(patch) => setValues((current: Values) => ({ ...current, ...patch }))}
               />
             ))}
             <div className="space-y-2 sm:col-span-2">
               <ScanBox
                 autoFocus={false}
                 busy={save.isPending || lk.isLoading}
+                placeholder="Scan raw material barcode; repeat scan increases quantity"
                 onScan={(code) => {
-                  const lot = formLots.find((l) => l.barcode === code);
+                  const lot = formLots.find((item) => item.barcode === code);
                   if (!lot) {
                     toast.error("No available raw material lot matches this barcode.");
                     return;
                   }
                   setMaterials((all) => {
-                    const existing = all.findIndex((m) => m.purchase_id === lot.value);
+                    const existing = all.findIndex((material) => material.purchase_id === lot.value);
                     if (existing >= 0)
-                      return all.map((m, i) =>
-                        i === existing
-                          ? { ...m, used_qty: String(Number(m.used_qty || 0) + 1) }
-                          : m,
+                      return all.map((material, index) =>
+                        index === existing
+                          ? { ...material, used_qty: String(Number(material.used_qty || 0) + 1) }
+                          : material,
                       );
-                    const empty = all.findIndex((m) => !m.purchase_id && !m.used_qty);
+                    const empty = all.findIndex((material) => !material.purchase_id && !material.used_qty);
                     return empty >= 0
-                      ? all.map((m, i) =>
-                          i === empty ? { purchase_id: lot.value, used_qty: "1" } : m,
+                      ? all.map((material, index) =>
+                          index === empty ? { purchase_id: lot.value, used_qty: "1" } : material,
                         )
                       : [...all, { purchase_id: lot.value, used_qty: "1" }];
                   });
@@ -423,26 +531,28 @@ function ProductionPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setMaterials((m) => [...m, { purchase_id: "", used_qty: "" }])}
+                  onClick={() => setMaterials((all) => [...all, { purchase_id: "", used_qty: "" }])}
                 >
                   <Plus className="size-3" /> Add lot
                 </Button>
               </div>
-              {materials.map((m, i) => {
-                const lot = formLots.find((l) => l.value === m.purchase_id);
+              {materials.map((material, index) => {
+                const lot = formLots.find((item) => item.value === material.purchase_id);
                 const over =
                   lot &&
                   materials
-                    .filter((m) => m.purchase_id === lot.value)
-                    .reduce((n, m) => n + Number(m.used_qty || 0), 0) > lot.available;
+                    .filter((item) => item.purchase_id === lot.value)
+                    .reduce((total, item) => total + Number(item.used_qty || 0), 0) > lot.available;
                 return (
-                  <div key={i} className="flex items-start gap-2">
+                  <div key={index} className="flex items-start gap-2">
                     <div className="flex-1">
                       <Select
-                        value={m.purchase_id}
-                        onValueChange={(val) =>
+                        value={material.purchase_id}
+                        onValueChange={(value) =>
                           setMaterials((all) =>
-                            all.map((x, j) => (j === i ? { ...x, purchase_id: val } : x)),
+                            all.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, purchase_id: value } : item,
+                            ),
                           )
                         }
                       >
@@ -450,9 +560,9 @@ function ProductionPage() {
                           <SelectValue placeholder="Choose a purchase lot (oldest first)" />
                         </SelectTrigger>
                         <SelectContent>
-                          {formLots.map((l) => (
-                            <SelectItem key={l.value} value={l.value}>
-                              {l.label}
+                          {formLots.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -470,10 +580,12 @@ function ProductionPage() {
                       step="any"
                       placeholder="Qty"
                       aria-label="Quantity used"
-                      value={m.used_qty}
-                      onChange={(e) =>
+                      value={material.used_qty}
+                      onChange={(event) =>
                         setMaterials((all) =>
-                          all.map((x, j) => (j === i ? { ...x, used_qty: e.target.value } : x)),
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, used_qty: event.target.value } : item,
+                          ),
                         )
                       }
                     />
@@ -482,7 +594,7 @@ function ProductionPage() {
                       size="icon"
                       variant="ghost"
                       aria-label="Remove lot"
-                      onClick={() => setMaterials((all) => all.filter((_, j) => j !== i))}
+                      onClick={() => setMaterials((all) => all.filter((_, itemIndex) => itemIndex !== index))}
                     >
                       <X className="size-4" />
                     </Button>
@@ -490,6 +602,176 @@ function ProductionPage() {
                 );
               })}
             </div>
+
+            <section className="space-y-3 rounded-md border p-3 sm:col-span-2">
+              <div>
+                <h3 className="text-sm font-semibold">Sub-products</h3>
+                <p className="text-xs text-muted-foreground">
+                  Link an existing stock product, then type any batch-specific name and weight. Saving reduces linked stock.
+                </p>
+              </div>
+              <ScanBox
+                autoFocus={false}
+                globalScanner={false}
+                busy={save.isPending || lk.isLoading}
+                placeholder="Focus here and scan sub-product; repeat scan increases quantity"
+                onScan={(code) => {
+                  const product = formStockProducts.find((item) => item.barcode === code);
+                  if (!product) {
+                    toast.error("No stock product matches this barcode. Add its barcode in Products first.");
+                    return;
+                  }
+                  setSubProducts((all) => addScannedSubProduct(all, product));
+                  toast.success(`${product.name}: sub-product quantity increased`);
+                }}
+              />
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">USB/Bluetooth, camera or manual entry</p>
+                <Button type="button" size="sm" variant="outline" onClick={addBlankSubProduct}>
+                  <Plus className="size-3" /> Add sub-product
+                </Button>
+              </div>
+              {!subProducts.length && (
+                <p className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
+                  No sub-products added. Scan a barcode or use Add sub-product.
+                </p>
+              )}
+              {subProducts.map((subProduct, index) => (
+                <div key={index} className="grid items-end gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="grid gap-1 text-xs font-medium sm:col-span-2">
+                    Linked stock product
+                    <Select
+                      value={subProduct.product_id}
+                      onValueChange={(value) => {
+                        const product = formStockProducts.find((item) => String(item.id) === value);
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  product_id: value,
+                                  name: item.name.trim() || product?.name || "",
+                                  barcode: product?.barcode ?? "",
+                                  unit: product?.unit ?? "",
+                                }
+                              : item,
+                          ),
+                        );
+                      }}
+                    >
+                      <SelectTrigger aria-label={`Sub-product stock product ${index + 1}`}>
+                        <SelectValue placeholder="Choose stock product" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {formStockProducts.map((product) => (
+                          <SelectItem key={product.id} value={String(product.id)}>
+                            {product.name} · {qty(product.available)} {product.unit ?? ""} available
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium sm:col-span-2">
+                    Custom sub-product name
+                    <Input
+                      aria-label={`Sub-product name ${index + 1}`}
+                      placeholder="Type plastic part, cap, label…"
+                      value={subProduct.name}
+                      onChange={(event) =>
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, name: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Quantity
+                    <Input
+                      aria-label={`Sub-product quantity ${index + 1}`}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={subProduct.qty}
+                      onChange={(event) =>
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, qty: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Quantity unit
+                    <Input
+                      aria-label={`Sub-product unit ${index + 1}`}
+                      placeholder="pcs / kg"
+                      value={subProduct.unit}
+                      onChange={(event) =>
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, unit: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Weight
+                    <Input
+                      aria-label={`Sub-product weight ${index + 1}`}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={subProduct.weight}
+                      onChange={(event) =>
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, weight: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Weight unit
+                    <Select
+                      value={subProduct.weight_unit}
+                      onValueChange={(value: "g" | "kg") =>
+                        setSubProducts((all) =>
+                          all.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, weight_unit: value } : item,
+                          ),
+                        )
+                      }
+                    >
+                      <SelectTrigger aria-label={`Sub-product weight unit ${index + 1}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="kg">kg</SelectItem>
+                        <SelectItem value="g">g</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="num text-xs text-muted-foreground">{subProduct.barcode || "No barcode"}</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSubProducts((all) => all.filter((_, itemIndex) => itemIndex !== index))}
+                      >
+                        <X className="size-3" /> Remove
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </section>
             {formError && (
               <p role="alert" className="text-sm text-destructive sm:col-span-2">
                 {formError}
@@ -506,6 +788,7 @@ function ProductionPage() {
           </form>
         </DialogContent>
       </Dialog>
+      <ProductionDetailsDialog production={detail} onClose={() => setDetail(null)} />
     </>
   );
 }

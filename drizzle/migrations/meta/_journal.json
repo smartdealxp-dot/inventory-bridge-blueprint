@@ -29,6 +29,13 @@
       "when": 1794553279116,
       "tag": "0003_fix_invoice_number_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796476982448,
+      "tag": "0004_production_subproducts_with_stock",
+      "breakpoints": true
     }
   ]
 }

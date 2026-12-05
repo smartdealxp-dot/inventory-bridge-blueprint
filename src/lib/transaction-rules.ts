@@ -48,3 +48,62 @@ export function materialError(
   }
   return null;
 }
+
+export type SubProductLine = {
+  product_id: string;
+  name: string;
+  barcode: string;
+  qty: string;
+  unit: string;
+  weight: string;
+  weight_unit: "g" | "kg";
+};
+
+export function addScannedSubProduct(
+  lines: SubProductLine[],
+  product: { id: string | number; name: string; barcode: string; unit?: string | null },
+) {
+  const productId = String(product.id);
+  const existing = lines.findIndex((line) => line.product_id === productId);
+  if (existing >= 0) {
+    return lines.map((line, index) =>
+      index === existing
+        ? { ...line, qty: String(nextScannedQuantity(productId, productId, line.qty)) }
+        : line,
+    );
+  }
+  return [
+    ...lines,
+    {
+      product_id: productId,
+      name: product.name,
+      barcode: product.barcode,
+      qty: "1",
+      unit: product.unit ?? "",
+      weight: "0",
+      weight_unit: "kg" as const,
+    },
+  ];
+}
+
+export function subProductError(
+  lines: SubProductLine[],
+  products: { id: string; available: number }[],
+) {
+  const totals = new Map<string, number>();
+  for (const line of lines) {
+    if (!line.product_id) return "Choose a stock product for every sub-product.";
+    if (!line.name.trim()) return "Enter a name for every sub-product.";
+    if (!positiveQuantity(line.qty)) return "Enter a positive quantity for every sub-product.";
+    const weight = Number(line.weight);
+    if (!Number.isFinite(weight) || weight < 0) return "Sub-product weight cannot be negative.";
+    totals.set(line.product_id, (totals.get(line.product_id) ?? 0) + Number(line.qty));
+  }
+  for (const [id, total] of totals) {
+    const product = products.find((item) => item.id === id);
+    if (!product) return "A sub-product's stock product is no longer available.";
+    if (total > product.available)
+      return `Combined sub-product quantity exceeds the ${product.available} available stock.`;
+  }
+  return null;
+}

@@ -17,11 +17,11 @@ function isManagedRole(role: unknown): role is ManagedRole {
 export function parseNewUserInput(input: unknown): NewUserInput {
   if (!input || typeof input !== "object") throw new Error("Enter the new user's details.");
   const values = input as Record<string, unknown>;
-  const name = typeof values.name === "string" ? values.name.trim() : "";
-  const email = typeof values.email === "string" ? values.email.trim().toLowerCase() : "";
-  const mobile = typeof values.mobile === "string" ? values.mobile.trim() : "";
-  const password = typeof values.password === "string" ? values.password : "";
-  const role = values.role;
+  const name = typeof values["name"] === "string" ? values["name"].trim() : "";
+  const email = typeof values["email"] === "string" ? values["email"].trim().toLowerCase() : "";
+  const mobile = typeof values["mobile"] === "string" ? values["mobile"].trim() : "";
+  const password = typeof values["password"] === "string" ? values["password"] : "";
+  const role = values["role"];
 
   if (!name) throw new Error("Name is required.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");

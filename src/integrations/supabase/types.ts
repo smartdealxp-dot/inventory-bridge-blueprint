@@ -425,6 +425,75 @@ export type Database = {
           },
         ]
       }
+      production_subproducts: {
+        Row: {
+          barcode: string | null
+          created_at: string
+          id: number
+          name: string
+          product_id: number
+          production_id: number
+          qty: number
+          unit: string | null
+          weight: number
+          weight_unit: string
+        }
+        ComputedFields: never
+        Insert: {
+          barcode?: string | null
+          created_at?: string
+          id?: never
+          name: string
+          product_id: number
+          production_id: number
+          qty: number
+          unit?: string | null
+          weight?: number
+          weight_unit?: string
+        }
+        Update: {
+          barcode?: string | null
+          created_at?: string
+          id?: never
+          name?: string
+          product_id?: number
+          production_id?: number
+          qty?: number
+          unit?: string | null
+          weight?: number
+          weight_unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_subproducts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       productions: {
         Row: {
           batch_no: string | null
@@ -926,6 +995,7 @@ export type Database = {
           kind: string
           note: string | null
           product_id: number
+          production_id: number | null
           qty_change: number
         }
         ComputedFields: never
@@ -937,6 +1007,7 @@ export type Database = {
           kind: string
           note?: string | null
           product_id: number
+          production_id?: number | null
           qty_change: number
         }
         Update: {
@@ -947,6 +1018,7 @@ export type Database = {
           kind?: string
           note?: string | null
           product_id?: number
+          production_id?: number | null
           qty_change?: number
         }
         Relationships: [
@@ -969,6 +1041,20 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "stock_movements_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
             referencedColumns: ["id"]
           },
         ]
@@ -1207,6 +1293,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      update_production: { Args: { materials: Json; p: Json }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "store_manager" | "user"

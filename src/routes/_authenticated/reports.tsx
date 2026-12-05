@@ -4,6 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { ExpiryBadge } from "@/components/expiry-badge";
+import {
+  ProductionDetailsDialog,
+  type ProductionDetail,
+  type ProductionSubProductDetail,
+} from "@/components/production-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -37,6 +42,8 @@ async function load(): Promise<Report[]> {
     saleReturns,
     purchaseReturns,
     warehouseMovements,
+    subProducts,
+    productionRows,
   ] = await Promise.all([
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
@@ -61,6 +68,16 @@ async function load(): Promise<Report[]> {
     rowsOf("stock_movements", "*, product:products(name,barcode,unit)", (q) =>
       q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
     ),
+    rowsOf(
+      "production_subproducts",
+      "*, production:productions(batch_no, manufactured_on, product:products(name)), stock_product:products(name)",
+      (q) => q.order("id", { ascending: false }),
+    ),
+    rowsOf(
+      "productions",
+      "*, product:products(name), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
+      (q) => q.order("id", { ascending: false }),
+    ),
   ]);
   const pn = new Map(products.map((p) => [p.id, p]));
   const sn = new Map(suppliers.map((p) => [p.id, p.name]));
@@ -77,6 +94,7 @@ async function load(): Promise<Report[]> {
     unit: l.unit,
   }));
   const fg = batches.map((b) => ({
+    production_id: b.production_id,
     product: pn.get(b.product_id)?.name,
     batch: b.batch_no,
     made_on: b.manufactured_on?.slice(0, 10),
@@ -85,6 +103,19 @@ async function load(): Promise<Report[]> {
     returned: Number(b.returned_qty),
     available: Number(b.available_qty),
     unit: b.unit,
+  }));
+  const productionSubProducts = subProducts.map((subProduct) => ({
+    production_id: subProduct.production_id,
+    date: subProduct.production?.manufactured_on?.slice(0, 10),
+    product: subProduct.production?.product?.name,
+    batch: subProduct.production?.batch_no,
+    sub_product: subProduct.name,
+    stock_product: subProduct.stock_product?.name,
+    barcode: subProduct.barcode,
+    qty: Number(subProduct.qty),
+    unit: subProduct.unit,
+    weight: Number(subProduct.weight),
+    weight_unit: subProduct.weight_unit,
   }));
   const purchased = purchases.map((p) => ({
     date: p.purchase_date ?? p.created_at?.slice(0, 10),
@@ -216,20 +247,27 @@ async function load(): Promise<Report[]> {
     {
       key: "fg",
       label: "Finished batches",
-      cols: Object.keys(
-        fg[0] ?? {
-          product: 0,
-          batch: 0,
-          made_on: 0,
-          produced: 0,
-          sold: 0,
-          returned: 0,
-          available: 0,
-          unit: 0,
-        },
-      ),
+      cols: ["product", "batch", "made_on", "produced", "sold", "returned", "available", "unit"],
       rows: fg,
       dateField: "made_on",
+    },
+    {
+      key: "production-subproducts",
+      label: "Production sub-products",
+      cols: [
+        "date",
+        "product",
+        "batch",
+        "sub_product",
+        "stock_product",
+        "barcode",
+        "qty",
+        "unit",
+        "weight",
+        "weight_unit",
+      ],
+      rows: productionSubProducts,
+      dateField: "date",
     },
     {
       key: "purchases",
@@ -341,6 +379,7 @@ function Reports() {
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [productionDetail, setProductionDetail] = useState<ProductionDetail | null>(null);
   const r = d.data?.find((x) => x.key === tab);
   const filteredRows = useMemo(() => {
     if (!r) return [];
@@ -371,25 +410,42 @@ function Reports() {
     r?.key === "warehouse"
       ? filteredRows.reduce(
           (acc, row) => {
-            const d = Number(row.direction_qty ?? 0);
-            if (d >= 0) acc.in += d;
-            else acc.out += Math.abs(d);
-            acc.net += d;
+            const change = Number(row["direction_qty"] ?? 0);
+            if (change >= 0) acc.in += change;
+            else acc.out += Math.abs(change);
+            acc.net += change;
             return acc;
           },
           { in: 0, out: 0, net: 0 },
+        )
+      : null;
+  const productionById = new Map(
+    productionRows.map((production) => [Number(production.id), production as ProductionDetail]),
+  );
+  const subProductWeightKg =
+    r?.key === "production-subproducts"
+      ? filteredRows.reduce(
+          (total, row) =>
+            total + Number(row["weight"] ?? 0) / (row["weight_unit"] === "g" ? 1000 : 1),
+          0,
         )
       : null;
   return (
     <>
       <PageHeader
         title="Reports"
-        description="Filter stock, purchase, sale, return and warehouse reports, then download the current report for Excel."
+        description="Filter stock, production sub-products, purchases, sales, returns and warehouse reports; click a main product for batch details."
         actions={
           <Button
             variant="outline"
             disabled={!filteredRows.length}
-            onClick={() => r && downloadExcel(`${r.key}-report`, filteredRows)}
+            onClick={() =>
+              r &&
+              downloadExcel(
+                `${r.key}-report`,
+                filteredRows.map((row) => Object.fromEntries(r.cols.map((col) => [col, row[col]]))),
+              )
+            }
           >
             <Download className="size-4" /> Download Excel
           </Button>
@@ -438,6 +494,7 @@ function Reports() {
           {warehouseTotals
             ? ` · In ${qty(warehouseTotals.in)} · Out ${qty(warehouseTotals.out)} · Net ${qty(warehouseTotals.net)}`
             : ""}
+          {subProductWeightKg != null ? ` · Sub-product weight ${qty(subProductWeightKg)} kg` : ""}
         </div>
       </Panel>
       <Panel className="overflow-x-auto">
@@ -466,30 +523,44 @@ function Reports() {
               )}
               {filteredRows.map((row, i) => (
                 <tr key={i} className="border-b last:border-0">
-                  {r.cols.map((c) => (
-                    <td
-                      key={c}
-                      className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}
-                    >
-                      {typeof row[c] === "number" ? (
-                        ["rate", "amount", "credit"].includes(c) ? (
-                          money(row[c] as number)
+                  {r.cols.map((c) => {
+                    const linkedProduction = row["production_id"]
+                      ? productionById.get(Number(row["production_id"]))
+                      : undefined;
+                    return (
+                      <td
+                        key={c}
+                        className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}
+                      >
+                        {c === "product" && linkedProduction ? (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0 font-medium"
+                            onClick={() => setProductionDetail(linkedProduction)}
+                          >
+                            {String(row[c] ?? "—")}
+                          </Button>
+                        ) : typeof row[c] === "number" ? (
+                          ["rate", "amount", "credit"].includes(c) ? (
+                            money(row[c] as number)
+                          ) : (
+                            qty(row[c] as number)
+                          )
+                        ) : c === "expiry" ? (
+                          <ExpiryBadge date={typeof row[c] === "string" ? row[c] : null} />
                         ) : (
-                          qty(row[c] as number)
-                        )
-                      ) : c === "expiry" ? (
-                        <ExpiryBadge date={typeof row[c] === "string" ? row[c] : null} />
-                      ) : (
-                        String(row[c] ?? "—")
-                      )}
-                    </td>
-                  ))}
+                          String(row[c] ?? "—")
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Panel>
+      <ProductionDetailsDialog production={productionDetail} onClose={() => setProductionDetail(null)} />
     </>
   );
 }

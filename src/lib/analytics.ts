@@ -80,7 +80,7 @@ export function buildAnalytics(data: AnalyticsData, from: string, to: string) {
     if (!/^\d{4}-\d{2}$/.test(key)) return null;
     let month = monthly.get(key);
     if (!month) {
-      const [year, monthNumber] = key.split("-").map(Number);
+      const [year = 0, monthNumber = 1] = key.split("-").map(Number);
       month = {
         month: new Date(year, monthNumber - 1, 1).toLocaleDateString("en-IN", {
           month: "short",
