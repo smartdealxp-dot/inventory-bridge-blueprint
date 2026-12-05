@@ -51,7 +51,7 @@ function TallyPage() {
   });
 
   const retry = useMutation({
-    mutationFn: retryFailedTallyRecords,
+    mutationFn: () => retryFailedTallyRecords(),
     onSuccess: ({ attempted, failures }) => {
       setRecords(readTallySyncRecords());
       if (failures.length)

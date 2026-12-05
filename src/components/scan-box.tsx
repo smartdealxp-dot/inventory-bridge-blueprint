@@ -13,17 +13,20 @@ export function ScanBox({
   autoFocus = true,
   busy,
   disabled,
+  globalScanner = true,
 }: {
   onScan: (code: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
   busy?: boolean;
   disabled?: boolean;
+  /** Disable when another ScanBox owns page-wide USB/Bluetooth scans. */
+  globalScanner?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [cam, setCam] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  useScanner(onScan, !cam && !busy);
+  useScanner(onScan, globalScanner && !cam && !busy && !disabled);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);

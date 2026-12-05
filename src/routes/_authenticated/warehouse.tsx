@@ -99,7 +99,8 @@ function WarehousePage() {
     [products.data],
   );
   const selectedProduct = (products.data ?? []).find((p) => String(p.id) === productId) as
-    (ProductScanInfo & { id: number; current_qty?: number | null }) | undefined;
+    | (ProductScanInfo & { id: number; current_qty: number | string | null })
+    | undefined;
   const warehouseNames = useMemo(
     () =>
       [
@@ -255,7 +256,7 @@ function WarehousePage() {
               />
               <datalist id="warehouse-names">
                 {warehouseNames.map((name) => (
-                  <option key={name} value={name} />
+                  <option key={name} value={name ?? ""} />
                 ))}
               </datalist>
             </div>
@@ -327,15 +328,15 @@ function WarehousePage() {
               <div className="sm:col-span-2">
                 <ProductScanDetails
                   product={{
-                    name: selectedProduct.name,
-                    barcode: selectedProduct.barcode,
-                    price: selectedProduct.price,
-                    unit: selectedProduct.unit,
-                    type: selectedProduct.type,
-                    hsn_code: selectedProduct.hsn_code,
-                    gst_rate: selectedProduct.gst_rate,
-                    current_qty: selectedProduct.current_qty,
-                    description: selectedProduct.description,
+                    name: selectedProduct.name ?? null,
+                    barcode: selectedProduct.barcode ?? null,
+                    price: selectedProduct.price ?? null,
+                    unit: selectedProduct.unit ?? null,
+                    type: selectedProduct.type ?? null,
+                    hsn_code: selectedProduct.hsn_code ?? null,
+                    gst_rate: selectedProduct.gst_rate ?? null,
+                    current_qty: selectedProduct.current_qty ?? null,
+                    description: selectedProduct.description ?? null,
                   }}
                 />
               </div>

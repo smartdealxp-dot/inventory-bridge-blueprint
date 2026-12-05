@@ -1,10 +1,16 @@
 # Roadmap
 
 ## Current upgrade
-- [ ] Advanced barcode labels: add products, scan-to-select, bulk counts, print options.
+- [ ] Production: scan-to-increment material and linked sub-product quantities, free-text labels, weight, validation and stock reduction.
+- [ ] Production history: auto-refreshing dated sub-product lists and clickable batch details.
+- [ ] Reports: production sub-product report, date filters, export and clickable product details.
+- [ ] Verify authenticated production flow, scanner behavior, tests and preview build.
+- [ ] Commit the completed update; Vercel deployment requires the connected repository to pick up the commit.
+
+## Previous upgrade scope
+- [x] Advanced barcode labels: add products, scan-to-select, bulk counts, print options.
 - [ ] Purchases, purchase returns, sales and sales returns: scanner-assisted forms, validation, totals, date filters and pagination.
-- [ ] Production: scanner-assisted materials, combined lot checks and export.
-- [ ] Verify authenticated workflows and automated tests.
+- [x] Production: scanner-assisted materials, combined lot checks and export.
 
 ## Earlier scope (Cloud replacement approved; historical MySQL import remains pending)
 

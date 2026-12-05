@@ -29,6 +29,7 @@ export type Database = {
           terms: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bank_details?: string | null
@@ -73,6 +74,7 @@ export type Database = {
           status: boolean
           v_code: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           contact?: string | null
@@ -108,6 +110,7 @@ export type Database = {
           name: string
           status: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -128,6 +131,7 @@ export type Database = {
           invoice_type: string
           last_no: number
         }
+        ComputedFields: never
         Insert: {
           fy: string
           invoice_type: string
@@ -162,6 +166,7 @@ export type Database = {
           taxable: number
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           barcode?: string | null
@@ -257,6 +262,7 @@ export type Database = {
           tax_mode: string
           taxable_total: number
         }
+        ComputedFields: never
         Insert: {
           cgst_total?: number
           created_at?: string
@@ -338,6 +344,7 @@ export type Database = {
           used_price: number | null
           used_qty: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -418,6 +425,75 @@ export type Database = {
           },
         ]
       }
+      production_subproducts: {
+        Row: {
+          barcode: string | null
+          created_at: string
+          id: number
+          name: string
+          product_id: number
+          production_id: number
+          qty: number
+          unit: string | null
+          weight: number
+          weight_unit: string
+        }
+        ComputedFields: never
+        Insert: {
+          barcode?: string | null
+          created_at?: string
+          id?: never
+          name: string
+          product_id: number
+          production_id: number
+          qty: number
+          unit?: string | null
+          weight?: number
+          weight_unit?: string
+        }
+        Update: {
+          barcode?: string | null
+          created_at?: string
+          id?: never
+          name?: string
+          product_id?: number
+          production_id?: number
+          qty?: number
+          unit?: string | null
+          weight?: number
+          weight_unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_subproducts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_stock"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "production_subproducts_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       productions: {
         Row: {
           batch_no: string | null
@@ -432,6 +508,7 @@ export type Database = {
           status: boolean
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -497,6 +574,7 @@ export type Database = {
           type: string
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           created_at?: string
@@ -539,6 +617,7 @@ export type Database = {
           name: string | null
           status: boolean
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -586,6 +665,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -669,6 +749,7 @@ export type Database = {
           supplier_id: number
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_no?: string | null
           created_at?: string
@@ -741,6 +822,7 @@ export type Database = {
           status: boolean
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: number
@@ -826,6 +908,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: number
@@ -912,8 +995,10 @@ export type Database = {
           kind: string
           note: string | null
           product_id: number
+          production_id: number | null
           qty_change: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -922,6 +1007,7 @@ export type Database = {
           kind: string
           note?: string | null
           product_id: number
+          production_id?: number | null
           qty_change: number
         }
         Update: {
@@ -932,6 +1018,7 @@ export type Database = {
           kind?: string
           note?: string | null
           product_id?: number
+          production_id?: number | null
           qty_change?: number
         }
         Relationships: [
@@ -956,6 +1043,20 @@ export type Database = {
             referencedRelation: "products"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "stock_movements_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "production_stock"
+            referencedColumns: ["production_id"]
+          },
+          {
+            foreignKeyName: "stock_movements_production_id_fkey"
+            columns: ["production_id"]
+            isOneToOne: false
+            referencedRelation: "productions"
+            referencedColumns: ["id"]
+          },
         ]
       }
       suppliers: {
@@ -970,6 +1071,7 @@ export type Database = {
           status: boolean
           vendor_code: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           contact?: string | null
@@ -1000,6 +1102,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1019,6 +1122,7 @@ export type Database = {
           current_qty: number | null
           product_id: number | null
         }
+        ComputedFields: never
         Insert: {
           current_qty?: never
           product_id?: number | null
@@ -1042,6 +1146,7 @@ export type Database = {
           sold_qty: number | null
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           available_qty?: never
           batch_no?: string | null
@@ -1106,6 +1211,7 @@ export type Database = {
           unit: string | null
           used_qty: number | null
         }
+        ComputedFields: never
         Insert: {
           available_qty?: never
           batch_no?: string | null
@@ -1187,6 +1293,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      update_production: { Args: { materials: Json; p: Json }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "store_manager" | "user"
