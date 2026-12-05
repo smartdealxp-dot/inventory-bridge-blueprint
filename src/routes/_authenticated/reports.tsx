@@ -369,9 +369,9 @@ function Reports() {
     : null;
   const warehouseTotals =
     r?.key === "warehouse"
-      ? filteredRows.reduce(
+      ? filteredRows.reduce<{ in: number; out: number; net: number }>(
           (acc, row) => {
-            const d = Number(row.direction_qty ?? 0);
+            const d = Number(row["direction_qty"] ?? 0);
             if (d >= 0) acc.in += d;
             else acc.out += Math.abs(d);
             acc.net += d;
