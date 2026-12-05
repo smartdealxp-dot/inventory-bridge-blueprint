@@ -10,6 +10,16 @@ export function quantityError(value: unknown, available?: number) {
   return null;
 }
 
+export function nextScannedQuantity(
+  currentSelection: unknown,
+  scannedSelection: string,
+  currentQuantity: unknown,
+) {
+  if (String(currentSelection ?? "") !== scannedSelection) return 1;
+  const quantity = Number(currentQuantity);
+  return Number.isFinite(quantity) && quantity > 0 ? quantity + 1 : 1;
+}
+
 export function labelCount(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(500, Math.floor(n))) : 0;

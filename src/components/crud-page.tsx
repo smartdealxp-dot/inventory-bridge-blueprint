@@ -44,7 +44,7 @@ import { PageHeader, Panel } from "@/components/app-shell";
 import { useMe } from "@/hooks/use-me";
 import { ScanBox } from "@/components/scan-box";
 import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
-import { quantityError } from "@/lib/transaction-rules";
+import { nextScannedQuantity, quantityError } from "@/lib/transaction-rules";
 import { downloadCsv } from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -466,12 +466,34 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                     const t = config.transaction;
                     if (!t) return;
                     const field = fields.find((f) => f.name === t.selection);
-                    const option = field?.options?.find((o) => o.data?.barcode === code);
+                    const selected = field?.options?.find(
+                      (o) => o.value === String(values[t.selection]),
+                    );
+                    const option =
+                      (selected?.data?.barcode === code ? selected : undefined) ??
+                      field?.options?.find((o) => o.data?.barcode === code);
                     if (!option) {
                       toast.error("No available entry matches this barcode.");
                       return;
                     }
-                    const next = { ...values, [t.selection]: option.value };
+                    const quantity = nextScannedQuantity(
+                      values[t.selection],
+                      option.value,
+                      values[t.quantity],
+                    );
+                    const available = t.available
+                      ? Number(option.data?.[t.available] ?? 0)
+                      : undefined;
+                    const quantityIssue = quantityError(quantity, available);
+                    if (quantityIssue) {
+                      toast.error(quantityIssue);
+                      return;
+                    }
+                    const next = {
+                      ...values,
+                      [t.selection]: option.value,
+                      [t.quantity]: quantity,
+                    };
                     setValues(next);
                     field?.onPick?.(option, set, next);
                     toast.success(option.label);

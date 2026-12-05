@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { labelCount, materialError, quantityError } from "@/lib/transaction-rules";
+import {
+  labelCount,
+  materialError,
+  nextScannedQuantity,
+  quantityError,
+} from "@/lib/transaction-rules";
 
 describe("transaction safeguards", () => {
   it("requires positive finite quantities", () => {
@@ -11,6 +16,11 @@ describe("transaction safeguards", () => {
   it("rejects quantities beyond availability", () => {
     expect(quantityError(11, 10)).not.toBeNull();
     expect(quantityError(10, 10)).toBeNull();
+  });
+  it("increments repeated scans and starts a new selection at one", () => {
+    expect(nextScannedQuantity("product-1", "product-1", "2")).toBe(3);
+    expect(nextScannedQuantity("product-1", "product-2", "2")).toBe(1);
+    expect(nextScannedQuantity("", "product-1", "")).toBe(1);
   });
   it("uses whole label counts up to the existing 500 limit", () => {
     expect(labelCount(2.9)).toBe(2);

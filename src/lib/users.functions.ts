@@ -28,18 +28,26 @@ export const createManagedUser = createServerFn({ method: "POST" })
     if (!created.user) throw new Error("Supabase did not return the created user.");
 
     try {
-      const { error: profileError } = await supabaseAdmin
-        .from("profiles")
-        .update({ name: data.name, email: data.email, mobile: data.mobile || null })
-        .eq("id", created.user.id);
+      const { error: profileError } = await supabaseAdmin.from("profiles").upsert(
+        {
+          id: created.user.id,
+          name: data.name,
+          email: data.email,
+          mobile: data.mobile || null,
+        },
+        { onConflict: "id" },
+      );
       if (profileError) throw new Error(profileError.message);
+
+      const { error: clearRolesError } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", created.user.id);
+      if (clearRolesError) throw new Error(clearRolesError.message);
 
       const { error: assignedRoleError } = await supabaseAdmin
         .from("user_roles")
-        .update({ role: data.role })
-        .eq("user_id", created.user.id)
-        .select("user_id")
-        .single();
+        .insert({ user_id: created.user.id, role: data.role });
       if (assignedRoleError) throw new Error(assignedRoleError.message);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Account setup failed.";
