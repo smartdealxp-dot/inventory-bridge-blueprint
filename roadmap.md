@@ -1,11 +1,12 @@
 # Roadmap
 
 ## Current upgrade
-- [ ] Production: scan-to-increment material and linked sub-product quantities, free-text labels, weight, validation and stock reduction.
-- [ ] Production history: auto-refreshing dated sub-product lists and clickable batch details.
-- [ ] Reports: production sub-product report, date filters, export and clickable product details.
-- [ ] Verify authenticated production flow, scanner behavior, tests and preview build.
-- [ ] Commit the completed update; Vercel deployment requires the connected repository to pick up the commit.
+- [x] Production: scan-to-increment material and linked sub-product quantities, free-text labels, weight, validation and stock reduction.
+- [x] Production history: auto-refreshing dated sub-product lists and clickable batch details.
+- [x] Reports: production sub-product report, date filters, export and clickable product details.
+- [x] Verify authenticated production flow, scanner behavior, tests and preview build.
+- [x] User management: verify account creation and add Executive access limited to Warehouse, Reports and Account.
+- [x] Commit the completed update; Vercel deployment requires the connected repository to pick up the commit.
 
 ## Previous upgrade scope
 - [x] Advanced barcode labels: add products, scan-to-select, bulk counts, print options.

@@ -36,6 +36,20 @@
       "when": 1796476982448,
       "tag": "0004_production_subproducts_with_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796544194732,
+      "tag": "0005_add_executive_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796544217479,
+      "tag": "0006_executive_warehouse_access",
+      "breakpoints": true
     }
   ]
 }

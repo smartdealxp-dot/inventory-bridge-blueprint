@@ -1,4 +1,4 @@
-export type ManagedRole = "admin" | "store_manager" | "user";
+export type ManagedRole = "admin" | "store_manager" | "user" | "executive";
 
 export type NewUserInput = {
   name: string;
@@ -8,7 +8,7 @@ export type NewUserInput = {
   role: ManagedRole;
 };
 
-const ROLES: ManagedRole[] = ["admin", "store_manager", "user"];
+const ROLES: ManagedRole[] = ["admin", "store_manager", "user", "executive"];
 
 function isManagedRole(role: unknown): role is ManagedRole {
   return typeof role === "string" && ROLES.some((supportedRole) => supportedRole === role);

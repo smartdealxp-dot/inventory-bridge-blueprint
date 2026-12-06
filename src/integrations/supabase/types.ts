@@ -1296,7 +1296,7 @@ export type Database = {
       update_production: { Args: { materials: Json; p: Json }; Returns: number }
     }
     Enums: {
-      app_role: "admin" | "store_manager" | "user"
+      app_role: "admin" | "store_manager" | "user" | "executive"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1424,7 +1424,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "store_manager", "user"],
+      app_role: ["admin", "store_manager", "user", "executive"],
     },
   },
 } as const

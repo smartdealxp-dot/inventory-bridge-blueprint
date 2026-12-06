@@ -200,10 +200,10 @@ function WarehousePage() {
     });
   }, [recent.data, search]);
 
-  if (me.data && !me.data.canManage) {
+  if (me.data && !me.data.canWarehouse) {
     return (
       <Panel className="p-8 text-center text-sm text-muted-foreground">
-        Only admins and store managers can record warehouse stock.
+        Only admins, store managers and executives can record warehouse stock.
       </Panel>
     );
   }
@@ -441,14 +441,16 @@ function WarehousePage() {
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{meta?.note || "—"}</td>
                     <td className="px-2 py-1 text-right">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Remove warehouse entry"
-                        onClick={() => undo.mutate(m.id)}
-                      >
-                        <Undo2 className="size-4" />
-                      </Button>
+                      {(me.data?.canManage || m.created_by === me.data?.user.id) && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Remove warehouse entry"
+                          onClick={() => undo.mutate(m.id)}
+                        >
+                          <Undo2 className="size-4" />
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 );
