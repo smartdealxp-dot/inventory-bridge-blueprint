@@ -249,7 +249,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         hsn_code: selectedProduct?.hsn_code ?? selectedData?.hsn_code,
         gst_rate: selectedProduct?.gst_rate ?? selectedData?.gst_rate,
         current_qty: selectedData?.current_qty,
-        opening_qty: selectedProduct?.qty,
+        packaging_qty: selectedProduct?.qty,
         available_qty: selectedData?.available_qty ?? selectedData?.left ?? selectedData?.available,
         batch_no: selectedData?.batch_no ?? selectedData?.batch?.batch_no,
         expiry_date: selectedData?.expiry_date,

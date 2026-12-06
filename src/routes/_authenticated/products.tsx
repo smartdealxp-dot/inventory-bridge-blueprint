@@ -26,7 +26,7 @@ const config: CrudConfig = {
     },
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
     { label: "Unit", render: (r) => r.unit ?? "—" },
-    { label: "Opening qty", num: true, render: (r) => qty(r.qty) },
+    { label: "Packaging qty", num: true, render: (r) => qty(r.qty) },
     { label: "Price", num: true, render: (r) => money(r.price) },
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
@@ -57,7 +57,7 @@ const config: CrudConfig = {
       ],
     },
     { name: "price", label: "Price", type: "number" },
-    { name: "qty", label: "Opening qty", type: "number" },
+    { name: "qty", label: "Packaging qty", type: "number" },
     { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
     { name: "hsn_code", label: "HSN / SAC code", type: "text" },
     {
