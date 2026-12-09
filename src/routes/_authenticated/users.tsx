@@ -91,8 +91,7 @@ function Users() {
         }
       />
       <p className="mb-3 text-xs text-muted-foreground">
-        Roles available now: Admin, Store manager, and User. Module-level permissions are not
-        configured yet.
+        Executive users can work only in Warehouse stock and Reports, plus their own Account page.
       </p>
       <Panel className="overflow-x-auto">
         <table className="w-full text-sm">

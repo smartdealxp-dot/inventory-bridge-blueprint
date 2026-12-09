@@ -10,7 +10,7 @@ export type ProductScanInfo = {
   hsn_code?: string | null;
   gst_rate?: number | string | null;
   current_qty?: number | string | null;
-  opening_qty?: number | string | null;
+  packaging_qty?: number | string | null;
   available_qty?: number | string | null;
   batch_no?: string | null;
   expiry_date?: string | null;
@@ -42,8 +42,8 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
     product.current_qty != null
       ? { label: "Current stock", value: `${qty(product.current_qty)} ${product.unit ?? ""}` }
       : null,
-    product.opening_qty != null
-      ? { label: "Opening qty", value: `${qty(product.opening_qty)} ${product.unit ?? ""}` }
+    product.packaging_qty != null
+      ? { label: "Packaging qty", value: `${qty(product.packaging_qty)} ${product.unit ?? ""}` }
       : null,
     product.available_qty != null
       ? { label: "Available", value: `${qty(product.available_qty)} ${product.unit ?? ""}` }

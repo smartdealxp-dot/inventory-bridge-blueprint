@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -28,10 +28,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
 import { toast } from "sonner";
 import { isElectronDesktop, retryFailedTallyRecords } from "@/lib/tally-sync";
+import { canAccessPath } from "@/lib/access";
 
 type NavItem = { to: string; label: string; icon: typeof Boxes; roles?: AppRole[] };
 const ALL: AppRole[] = ["admin", "store_manager", "user"];
 const MGR: AppRole[] = ["admin", "store_manager"];
+const WAREHOUSE: AppRole[] = ["admin", "store_manager", "executive"];
 
 const NAV: { section: string; items: NavItem[] }[] = [
   { section: "Overview", items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ALL }] },
@@ -48,7 +50,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/purchases", label: "Purchases", icon: ShoppingCart, roles: MGR },
       { to: "/purchase-returns", label: "Purchase returns", icon: Undo2, roles: MGR },
-      { to: "/warehouse", label: "Warehouse stock", icon: Warehouse, roles: MGR },
+      { to: "/warehouse", label: "Warehouse stock", icon: Warehouse, roles: WAREHOUSE },
       { to: "/production", label: "Production", icon: Factory, roles: ["admin"] },
       { to: "/sales", label: "Sales", icon: Receipt, roles: MGR },
       { to: "/sales-returns", label: "Sales returns", icon: RotateCcw, roles: MGR },
@@ -65,7 +67,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Insight",
     items: [
-      { to: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ALL },
+      { to: "/reports", label: "Reports", icon: FileSpreadsheet, roles: [...ALL, "executive"] },
       { to: "/analysis", label: "Analysis", icon: BarChart3, roles: ALL },
     ],
   },
@@ -84,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roles = me.data?.roles ?? [];
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const retriedTally = useRef(false);
 
@@ -118,6 +121,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     qc.clear();
     navigate({ to: "/auth", replace: true });
+  }
+
+  if (me.data && !canAccessPath(roles, pathname)) {
+    return <Navigate to="/warehouse" replace />;
   }
 
   return (

@@ -20,6 +20,18 @@ describe("new user validation", () => {
     });
   });
 
+  it("accepts the Executive role for warehouse and reports staff", () => {
+    expect(
+      parseNewUserInput({
+        name: "Warehouse Executive",
+        email: "executive@example.com",
+        mobile: "",
+        password: "a-secure-pass",
+        role: "executive",
+      }).role,
+    ).toBe("executive");
+  });
+
   it("rejects malformed or unsupported account details", () => {
     expect(() => parseNewUserInput({})).toThrow("Name is required.");
     expect(() =>

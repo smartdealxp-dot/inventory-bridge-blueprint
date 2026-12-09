@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { AppRole } from "@/lib/access";
 
-export type AppRole = "admin" | "store_manager" | "user";
+export type { AppRole } from "@/lib/access";
 
 export const ROLE_LABEL: Record<AppRole, string> = {
   admin: "Admin",
   store_manager: "Store manager",
   user: "User",
+  executive: "Executive",
 };
 
 export function useMe() {
@@ -27,7 +29,8 @@ export function useMe() {
         profile: { name: p.data?.name ?? "", mobile: p.data?.mobile ?? "" },
         roles,
         isAdmin: roles.includes("admin"),
-        canManage: roles.some((x) => x !== "user"),
+        canManage: roles.some((x) => x === "admin" || x === "store_manager"),
+        canWarehouse: roles.some((x) => x !== "user"),
       };
     },
     staleTime: 60_000,
