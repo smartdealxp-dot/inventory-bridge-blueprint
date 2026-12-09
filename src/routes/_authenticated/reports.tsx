@@ -41,6 +41,7 @@ async function load(): Promise<Report[]> {
     warehouseMovements,
     subProducts,
     productionRows,
+    currentStock,
   ] = await Promise.all([
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
@@ -75,9 +76,13 @@ async function load(): Promise<Report[]> {
       "*, product:products(name), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
+    rowsOf("product_stock", "product_id,current_qty"),
   ]);
   const pn = new Map(products.map((p) => [p.id, p]));
   const sn = new Map(suppliers.map((p) => [p.id, p.name]));
+  const currentQty = new Map(
+    currentStock.map((item) => [item.product_id, Number(item.current_qty)]),
+  );
   const raw = lots.map((l) => ({
     material: pn.get(l.product_id)?.name,
     lot: l.batch_no,
@@ -196,7 +201,7 @@ async function load(): Promise<Report[]> {
     };
     s.in += Number(l.purchased_qty);
     s.out += Number(l.used_qty) + Number(l.returned_qty);
-    s.balance += Number(l.available_qty);
+    s.balance = currentQty.get(l.product_id) ?? s.balance + Number(l.available_qty);
     summary.set(`r${l.product_id}`, s);
   }
   for (const b of batches) {
@@ -211,7 +216,7 @@ async function load(): Promise<Report[]> {
     };
     s.in += Number(b.produced_qty) + Number(b.returned_qty);
     s.out += Number(b.sold_qty);
-    s.balance += Number(b.available_qty);
+    s.balance = currentQty.get(b.product_id) ?? s.balance + Number(b.available_qty);
     summary.set(`f${b.product_id}`, s);
   }
   const sum = [...summary.values()];

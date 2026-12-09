@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
@@ -128,6 +128,10 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   const [editing, setEditing] = useState<Row | null>(null);
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Values>({});
+  const valuesRef = useRef<Values>({});
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
   const [toDelete, setToDelete] = useState<Row | null>(null);
 
   const rows = useMemo(() => {
@@ -212,18 +216,22 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   const openNew = () => {
     setFormError(null);
     setEditing(null);
-    setValues({
+    const next = {
       ...(config.defaults ?? {}),
       ...(config.transaction && config.transaction.date !== "created_at"
         ? { [config.transaction.date]: new Date().toISOString().slice(0, 10) }
         : {}),
-    });
+    };
+    valuesRef.current = next;
+    setValues(next);
     setOpen(true);
   };
   const openEdit = (row: Row) => {
     setFormError(null);
     setEditing(row);
-    setValues(config.toForm ? config.toForm(row) : { ...row });
+    const next = config.toForm ? config.toForm(row) : { ...row };
+    valuesRef.current = next;
+    setValues(next);
     setOpen(true);
   };
 
@@ -260,7 +268,12 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         description: selectedProduct?.description ?? selectedData?.product_description,
       }
     : null;
-  const set = (patch: Values) => setValues((v: Values) => ({ ...v, ...patch }));
+  const set = (patch: Values) =>
+    setValues((v: Values) => {
+      const next = { ...v, ...patch };
+      valuesRef.current = next;
+      return next;
+    });
 
   return (
     <>
@@ -476,24 +489,26 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                       toast.error("No available entry matches this barcode.");
                       return;
                     }
-                    const quantity = nextScannedQuantity(
-                      values[t.selection],
-                      option.value,
-                      values[t.quantity],
-                    );
                     const available = t.available
                       ? Number(option.data?.[t.available] ?? 0)
                       : undefined;
+                    const current = valuesRef.current;
+                    const quantity = nextScannedQuantity(
+                      current[t.selection],
+                      option.value,
+                      current[t.quantity],
+                    );
                     const quantityIssue = quantityError(quantity, available);
                     if (quantityIssue) {
                       toast.error(quantityIssue);
                       return;
                     }
                     const next = {
-                      ...values,
+                      ...current,
                       [t.selection]: option.value,
                       [t.quantity]: quantity,
                     };
+                    valuesRef.current = next;
                     setValues(next);
                     field?.onPick?.(option, set, next);
                     toast.success(option.label);
