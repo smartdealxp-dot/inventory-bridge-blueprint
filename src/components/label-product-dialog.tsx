@@ -56,7 +56,7 @@ export function LabelProductDialog({
       if (!String(values.name ?? "").trim()) throw new Error("Enter a product name.");
       if (!Number.isFinite(Number(values.price)) || Number(values.price) < 0)
         throw new Error("Enter a valid price.");
-      return must(
+      const product = must(
         await supabase
           .from("products")
           .insert({
@@ -72,6 +72,8 @@ export function LabelProductDialog({
           .select("*")
           .single(),
       );
+      if (!product) throw new Error("Product could not be created.");
+      return product;
     },
     onSuccess: (product) => {
       qc.invalidateQueries({ queryKey: ["products"] });

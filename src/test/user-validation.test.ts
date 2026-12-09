@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNewUserInput } from "@/lib/user-validation";
+import { MIN_USER_PASSWORD_LENGTH, parseNewUserInput } from "@/lib/user-validation";
 
 describe("new user validation", () => {
   it("normalizes the sign-in email and trims profile fields", () => {
@@ -32,6 +32,20 @@ describe("new user validation", () => {
     ).toBe("executive");
   });
 
+  it("accepts the minimum password length and longer passwords", () => {
+    const user = {
+      name: "Riya",
+      email: "riya@example.com",
+      mobile: "",
+      role: "user",
+    };
+    const shortPassword = "a".repeat(MIN_USER_PASSWORD_LENGTH);
+    const longPassword = "secure-password-".repeat(8);
+
+    expect(parseNewUserInput({ ...user, password: shortPassword }).password).toBe(shortPassword);
+    expect(parseNewUserInput({ ...user, password: longPassword }).password).toBe(longPassword);
+  });
+
   it("rejects malformed or unsupported account details", () => {
     expect(() => parseNewUserInput({})).toThrow("Name is required.");
     expect(() =>
@@ -49,7 +63,7 @@ describe("new user validation", () => {
         password: "short",
         role: "user",
       }),
-    ).toThrow("Password must be at least 10 characters.");
+    ).toThrow(`Password must be at least ${MIN_USER_PASSWORD_LENGTH} characters.`);
     expect(() =>
       parseNewUserInput({
         name: "Riya",

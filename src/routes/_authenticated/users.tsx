@@ -25,7 +25,7 @@ import { ROLE_LABEL, useMe, type AppRole } from "@/hooks/use-me";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { createManagedUser } from "@/lib/users.functions";
-import type { NewUserInput } from "@/lib/user-validation";
+import { MIN_USER_PASSWORD_LENGTH, type NewUserInput } from "@/lib/user-validation";
 
 export const Route = createFileRoute("/_authenticated/users")({
   head: () => pageHead("Users", "People who can sign in and their roles."),
@@ -186,14 +186,16 @@ function Users() {
                 id="new-user-password"
                 type="password"
                 autoComplete="new-password"
-                minLength={10}
+                minLength={MIN_USER_PASSWORD_LENGTH}
                 value={values.password}
                 onChange={(event) =>
                   setValues((current) => ({ ...current, password: event.target.value }))
                 }
                 required
               />
-              <span className="text-xs text-muted-foreground">At least 10 characters</span>
+              <span className="text-xs text-muted-foreground">
+                At least {MIN_USER_PASSWORD_LENGTH} characters; longer passwords are accepted.
+              </span>
             </div>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="new-user-role">Role</Label>

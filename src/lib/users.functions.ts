@@ -24,7 +24,15 @@ export const createManagedUser = createServerFn({ method: "POST" })
       user_metadata: { name: data.name },
     });
 
-    if (createError) throw new Error(createError.message);
+    if (createError) {
+      if (
+        createError.code === "email_exists" ||
+        /already registered|email.*already exists/i.test(createError.message)
+      ) {
+        throw new Error("An account with this email already exists. Use a different email.");
+      }
+      throw new Error(createError.message);
+    }
     if (!created.user) throw new Error("Supabase did not return the created user.");
 
     try {
