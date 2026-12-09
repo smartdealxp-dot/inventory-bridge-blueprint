@@ -68,7 +68,7 @@ function BarcodesPage() {
         description="Every product gets a barcode automatically. Pick how many labels you need and print."
         actions={
           <div className="flex flex-wrap gap-2">
-            {me.data?.isAdmin && <LabelProductDialog onAdded={(id) => setCount(id, 1)} />}
+            {me.data?.canManage && <LabelProductDialog onAdded={(id) => setCount(id, 1)} />}
             <Button variant="accent" disabled={!labels.length} onClick={() => window.print()}>
               <Printer className="size-4" /> Print {labels.length || ""} labels
             </Button>

@@ -14,6 +14,8 @@ describe("ProductScanDetails", () => {
           hsn_code: "0802",
           gst_rate: 5,
           available_qty: 2.5,
+          packaging_qty: 12,
+          status: true,
           batch_no: "LOT-24",
           description: "Premium grade",
         }}
@@ -26,6 +28,8 @@ describe("ProductScanDetails", () => {
     expect(screen.getByText("0802")).toBeInTheDocument();
     expect(screen.getByText("5%")).toBeInTheDocument();
     expect(screen.getByText("2.5 kg")).toBeInTheDocument();
+    expect(screen.getByText("12 kg")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("LOT-24")).toBeInTheDocument();
     expect(screen.getByText("Premium grade")).toBeInTheDocument();
   });

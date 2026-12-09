@@ -1,21 +1,38 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, n, s, type CrudConfig } from "@/components/crud-page";
+import { ProductScanDetails } from "@/components/product-scan-details";
 import { Badge } from "@/components/ui/badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
-import { tableSource } from "@/lib/db";
+import { rowsOf, tableSource } from "@/lib/db";
 import { GST_RATES } from "@/lib/states";
 
 const PRODUCT_UNITS = ["MTR", "LTR", "KG", "GM", "NOs OF BAG", "BOXS", "ROLL SQAURE", "METERS"];
+
+async function listProducts() {
+  const [products, stock] = await Promise.all([
+    rowsOf("products", "*", (q) => q.order("name")),
+    rowsOf("product_stock", "product_id,current_qty"),
+  ]);
+  const currentQty = new Map(stock.map((item) => [item.product_id, item.current_qty]));
+  return products.map((product) => ({
+    ...product,
+    current_qty: currentQty.get(product.id) ?? 0,
+  }));
+}
 
 const config: CrudConfig = {
   title: "Products",
   description: "Raw materials you purchase and finished goods you produce and sell.",
   table: "products",
-  source: tableSource("products"),
+  source: tableSource("products", "*", listProducts),
   noun: "Product",
   columns: [
-    { label: "Name", render: (r) => <span className="font-medium">{r.name}</span> },
+    {
+      label: "Name",
+      details: true,
+      render: (r) => <span className="font-medium">{r.name}</span>,
+    },
     {
       label: "Type",
       render: (r) => (
@@ -27,6 +44,7 @@ const config: CrudConfig = {
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
     { label: "Unit", render: (r) => r.unit ?? "—" },
     { label: "Packaging qty", num: true, render: (r) => qty(r.qty) },
+    { label: "Current stock", num: true, render: (r) => qty(r.current_qty) },
     { label: "Price", num: true, render: (r) => money(r.price) },
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
@@ -69,6 +87,24 @@ const config: CrudConfig = {
     { name: "status", label: "Active", type: "switch" },
     { name: "description", label: "Description", type: "textarea" },
   ],
+  details: (r) => (
+    <ProductScanDetails
+      product={{
+        name: r.name,
+        barcode: r.barcode,
+        price: r.price,
+        unit: r.unit,
+        type: r.type,
+        hsn_code: r.hsn_code,
+        gst_rate: r.gst_rate,
+        current_qty: r.current_qty,
+        packaging_qty: r.qty,
+        status: r.status,
+        created_at: r.created_at,
+        description: r.description,
+      }}
+    />
+  ),
   toRow: (v) => ({
     name: v.name,
     type: v.type,

@@ -69,6 +69,7 @@ export type Column = {
   label: string;
   render: (row: Row) => ReactNode;
   num?: boolean;
+  details?: boolean;
 };
 
 export type DataSource = {
@@ -96,6 +97,8 @@ export type CrudConfig = {
   extraFilter?: (row: Row, q: Values) => boolean;
   afterSave?: (id: number, wasUpdate: boolean) => Promise<void>;
   beforeDelete?: (row: Row) => Promise<void>;
+  details?: (row: Row) => ReactNode;
+  scanMiss?: (barcode: string, onAdded: (product: Row) => void, onClose: () => void) => ReactNode;
   transaction?: {
     date: string;
     quantity: string;
@@ -113,7 +116,7 @@ export function useTable(key: string, list: () => Promise<Row[]>) {
 export function CrudPage({ config }: { config: CrudConfig }) {
   const qc = useQueryClient();
   const me = useMe();
-  const isAdmin = !!me.data?.isAdmin;
+  const canManage = !!me.data?.canManage;
   const list = useTable(config.table, config.source.list);
   const lk = useQuery({
     queryKey: ["lookups", config.lookups?.key ?? "none"],
@@ -133,6 +136,8 @@ export function CrudPage({ config }: { config: CrudConfig }) {
     valuesRef.current = values;
   }, [values]);
   const [toDelete, setToDelete] = useState<Row | null>(null);
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
+  const [unmatchedBarcode, setUnmatchedBarcode] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -296,7 +301,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                 <Download className="size-4" /> Export
               </Button>
             )}
-            {isAdmin && (
+            {canManage && (
               <Button variant="accent" onClick={openNew}>
                 <Plus className="size-4" /> New {config.noun.toLowerCase()}
               </Button>
@@ -361,7 +366,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                     {c.label}
                   </th>
                 ))}
-                {isAdmin && <th className="w-20" />}
+                {canManage && <th className="w-20" />}
               </tr>
             </thead>
             <tbody>
@@ -395,10 +400,20 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                   <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
                     {config.columns.map((c) => (
                       <td key={c.label} className={`px-3 py-2 ${c.num ? "num text-right" : ""}`}>
-                        {c.render(r)}
+                        {c.details && config.details ? (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0 font-medium"
+                            onClick={() => setDetailRow(r)}
+                          >
+                            {c.render(r)}
+                          </Button>
+                        ) : (
+                          c.render(r)
+                        )}
                       </td>
                     ))}
-                    {isAdmin && (
+                    {canManage && (
                       <td className="px-2 py-1 text-right whitespace-nowrap">
                         <Button
                           size="icon"
@@ -456,6 +471,15 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         </div>
       </Panel>
 
+      <Dialog open={!!detailRow} onOpenChange={(isOpen) => !isOpen && setDetailRow(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Product details</DialogTitle>
+          </DialogHeader>
+          {detailRow && config.details?.(detailRow)}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
@@ -486,7 +510,8 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                       (selected?.data?.barcode === code ? selected : undefined) ??
                       field?.options?.find((o) => o.data?.barcode === code);
                     if (!option) {
-                      toast.error("No available entry matches this barcode.");
+                      if (config.scanMiss) setUnmatchedBarcode(code);
+                      else toast.error("No available entry matches this barcode.");
                       return;
                     }
                     const available = t.available
@@ -575,6 +600,41 @@ export function CrudPage({ config }: { config: CrudConfig }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {unmatchedBarcode &&
+        config.scanMiss?.(
+          unmatchedBarcode,
+          (product) => {
+            setUnmatchedBarcode(null);
+            const transaction = config.transaction;
+            if (!transaction) return;
+            const selection = String(product.id);
+            const field = fields.find((item) => item.name === transaction.selection);
+            const option = {
+              value: selection,
+              label: String(product.name ?? "New product"),
+              data: product,
+            };
+            const current = valuesRef.current;
+            const quantity = nextScannedQuantity(
+              current[transaction.selection],
+              selection,
+              current[transaction.quantity],
+            );
+            const next = {
+              ...current,
+              [transaction.selection]: selection,
+              [transaction.quantity]: quantity,
+            };
+            valuesRef.current = next;
+            setValues(next);
+            field?.onPick?.(option, set, next);
+            void qc.invalidateQueries({
+              queryKey: ["lookups", config.lookups?.key ?? "none"],
+            });
+            toast.success(`${option.label} added and selected; complete the purchase details.`);
+          },
+          () => setUnmatchedBarcode(null),
+        )}
     </>
   );
 }

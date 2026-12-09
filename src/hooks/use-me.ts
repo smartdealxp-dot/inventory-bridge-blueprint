@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { AppRole } from "@/lib/access";
+import { canAccessPath, type AppRole } from "@/lib/access";
 
 export type { AppRole } from "@/lib/access";
 
@@ -30,7 +30,7 @@ export function useMe() {
         roles,
         isAdmin: roles.includes("admin"),
         canManage: roles.some((x) => x === "admin" || x === "store_manager"),
-        canWarehouse: roles.some((x) => x !== "user"),
+        canWarehouse: roles.length > 0 && canAccessPath(roles, "/warehouse"),
       };
     },
     staleTime: 60_000,

@@ -91,7 +91,9 @@ function Users() {
         }
       />
       <p className="mb-3 text-xs text-muted-foreground">
-        Executive users can work only in Warehouse stock and Reports, plus their own Account page.
+        Executive: Warehouse only. User: read-only Warehouse, Production, Products and Purchases.
+        Store Manager: manage operational modules; Users, Business settings and TallyPrime stay
+        Admin-only. Admins have full access.
       </p>
       <Panel className="overflow-x-auto">
         <table className="w-full text-sm">

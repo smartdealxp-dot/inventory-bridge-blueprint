@@ -56,6 +56,7 @@ type Mode = "in" | "out";
 function WarehousePage() {
   const qc = useQueryClient();
   const me = useMe();
+  const canRecord = !!me.data?.canManage || !!me.data?.roles.includes("executive");
   const [mode, setMode] = useState<Mode>("in");
   const [warehouse, setWarehouse] = useState(() => {
     if (typeof window === "undefined") return DEFAULT_WAREHOUSE_NAME;
@@ -99,8 +100,7 @@ function WarehousePage() {
     [products.data],
   );
   const selectedProduct = (products.data ?? []).find((p) => String(p.id) === productId) as
-    | (ProductScanInfo & { id: number; current_qty: number | string | null })
-    | undefined;
+    (ProductScanInfo & { id: number; current_qty: number | string | null }) | undefined;
   const warehouseNames = useMemo(
     () =>
       [
@@ -203,7 +203,7 @@ function WarehousePage() {
   if (me.data && !me.data.canWarehouse) {
     return (
       <Panel className="p-8 text-center text-sm text-muted-foreground">
-        Only admins, store managers and executives can record warehouse stock.
+        Your role does not have warehouse access.
       </Panel>
     );
   }
@@ -220,155 +220,161 @@ function WarehousePage() {
           </div>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <Panel className="space-y-5 p-5">
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              size="lg"
-              variant={mode === "in" ? "default" : "outline"}
-              className={
-                mode === "in" ? "bg-success text-success-foreground hover:bg-success/90" : ""
-              }
-              onClick={() => setMode("in")}
-            >
-              <ArrowDownToLine className="size-4" /> Warehouse stock in (+)
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant={mode === "out" ? "destructive" : "outline"}
-              onClick={() => setMode("out")}
-            >
-              <ArrowUpFromLine className="size-4" /> Warehouse stock out (−)
-            </Button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="warehouse-name">Warehouse / location</Label>
-              <Input
-                id="warehouse-name"
-                list="warehouse-names"
-                placeholder="e.g. Jamshedpur warehouse"
-                value={warehouse}
-                onChange={(e) => setWarehouse(e.target.value)}
-              />
-              <datalist id="warehouse-names">
-                {warehouseNames.map((name) => (
-                  <option key={name} value={name ?? ""} />
-                ))}
-              </datalist>
+      {canRecord ? (
+        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          <Panel className="space-y-5 p-5">
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="lg"
+                variant={mode === "in" ? "default" : "outline"}
+                className={
+                  mode === "in" ? "bg-success text-success-foreground hover:bg-success/90" : ""
+                }
+                onClick={() => setMode("in")}
+              >
+                <ArrowDownToLine className="size-4" /> Warehouse stock in (+)
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant={mode === "out" ? "destructive" : "outline"}
+                onClick={() => setMode("out")}
+              >
+                <ArrowUpFromLine className="size-4" /> Warehouse stock out (−)
+              </Button>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="warehouse-step">Quantity</Label>
-              <Input
-                id="warehouse-step"
-                type="number"
-                min="0"
-                step="any"
-                value={step}
-                onChange={(e) => setStep(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor="warehouse-note">Reference / note (optional)</Label>
-              <Input
-                id="warehouse-note"
-                placeholder="e.g. GRN, transfer, rack, issue slip"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-          </div>
 
-          <div className="grid gap-1.5">
-            <Label>Scan barcode</Label>
-            <ScanBox
-              busy={record.isPending}
-              placeholder="Scan barcode to record warehouse stock, or type and press Enter"
-              onScan={(code) => record.mutate({ code })}
-            />
-            <p className="text-xs text-muted-foreground">
-              Barcode scan records <strong>{mode === "in" ? "stock in" : "stock out"}</strong> of{" "}
-              {qty(Number(step) || 0)} for{" "}
-              <strong>{warehouse.trim() || DEFAULT_WAREHOUSE_NAME}</strong>.
-            </p>
-          </div>
-
-          <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <div className="grid gap-1.5">
-              <Label>Manual product selection</Label>
-              <Select value={productId} onValueChange={setProductId}>
-                <SelectTrigger aria-label="Warehouse product">
-                  <SelectValue placeholder="Choose product" />
-                </SelectTrigger>
-                <SelectContent>
-                  {productOptions.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="warehouse-name">Warehouse / location</Label>
+                <Input
+                  id="warehouse-name"
+                  list="warehouse-names"
+                  placeholder="e.g. Jamshedpur warehouse"
+                  value={warehouse}
+                  onChange={(e) => setWarehouse(e.target.value)}
+                />
+                <datalist id="warehouse-names">
+                  {warehouseNames.map((name) => (
+                    <option key={name} value={name ?? ""} />
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!productId || record.isPending}
-              onClick={() => {
-                const product = (products.data ?? []).find((p) => String(p.id) === productId) as
-                  Found | undefined;
-                if (product) record.mutate({ product });
-              }}
-            >
-              Record {mode === "in" ? "in" : "out"}
-            </Button>
-            {selectedProduct && (
-              <div className="sm:col-span-2">
-                <ProductScanDetails
-                  product={{
-                    name: selectedProduct.name ?? null,
-                    barcode: selectedProduct.barcode ?? null,
-                    price: selectedProduct.price ?? null,
-                    unit: selectedProduct.unit ?? null,
-                    type: selectedProduct.type ?? null,
-                    hsn_code: selectedProduct.hsn_code ?? null,
-                    gst_rate: selectedProduct.gst_rate ?? null,
-                    current_qty: selectedProduct.current_qty ?? null,
-                    description: selectedProduct.description ?? null,
-                  }}
+                </datalist>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="warehouse-step">Quantity</Label>
+                <Input
+                  id="warehouse-step"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={step}
+                  onChange={(e) => setStep(e.target.value)}
                 />
               </div>
-            )}
-          </div>
-        </Panel>
-
-        <Panel className="p-5">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">
-            Last warehouse entry
-          </div>
-          {last ? (
-            <div className="mt-3 space-y-3">
-              <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
-              <div
-                className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
-              >
-                {last.change > 0 ? "+" : ""}
-                {qty(last.change)}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {last.change > 0 ? "Added to" : "Removed from"}{" "}
-                {warehouse.trim() || DEFAULT_WAREHOUSE_NAME}
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="warehouse-note">Reference / note (optional)</Label>
+                <Input
+                  id="warehouse-note"
+                  placeholder="e.g. GRN, transfer, rack, issue slip"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </div>
             </div>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Scan a barcode or record a product to see details here.
-            </p>
-          )}
+
+            <div className="grid gap-1.5">
+              <Label>Scan barcode</Label>
+              <ScanBox
+                busy={record.isPending}
+                placeholder="Scan barcode to record warehouse stock, or type and press Enter"
+                onScan={(code) => record.mutate({ code })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Barcode scan records <strong>{mode === "in" ? "stock in" : "stock out"}</strong> of{" "}
+                {qty(Number(step) || 0)} for{" "}
+                <strong>{warehouse.trim() || DEFAULT_WAREHOUSE_NAME}</strong>.
+              </p>
+            </div>
+
+            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="grid gap-1.5">
+                <Label>Manual product selection</Label>
+                <Select value={productId} onValueChange={setProductId}>
+                  <SelectTrigger aria-label="Warehouse product">
+                    <SelectValue placeholder="Choose product" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {productOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!productId || record.isPending}
+                onClick={() => {
+                  const product = (products.data ?? []).find((p) => String(p.id) === productId) as
+                    Found | undefined;
+                  if (product) record.mutate({ product });
+                }}
+              >
+                Record {mode === "in" ? "in" : "out"}
+              </Button>
+              {selectedProduct && (
+                <div className="sm:col-span-2">
+                  <ProductScanDetails
+                    product={{
+                      name: selectedProduct.name ?? null,
+                      barcode: selectedProduct.barcode ?? null,
+                      price: selectedProduct.price ?? null,
+                      unit: selectedProduct.unit ?? null,
+                      type: selectedProduct.type ?? null,
+                      hsn_code: selectedProduct.hsn_code ?? null,
+                      gst_rate: selectedProduct.gst_rate ?? null,
+                      current_qty: selectedProduct.current_qty ?? null,
+                      description: selectedProduct.description ?? null,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel className="p-5">
+            <div className="text-xs uppercase tracking-wider text-muted-foreground">
+              Last warehouse entry
+            </div>
+            {last ? (
+              <div className="mt-3 space-y-3">
+                <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
+                <div
+                  className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
+                >
+                  {last.change > 0 ? "+" : ""}
+                  {qty(last.change)}
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  {last.change > 0 ? "Added to" : "Removed from"}{" "}
+                  {warehouse.trim() || DEFAULT_WAREHOUSE_NAME}
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Scan a barcode or record a product to see details here.
+              </p>
+            )}
+          </Panel>
+        </div>
+      ) : (
+        <Panel className="mb-4 p-4 text-sm text-muted-foreground">
+          Warehouse is available in read-only mode for your role.
         </Panel>
-      </div>
+      )}
 
       <Panel className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3">
@@ -441,7 +447,9 @@ function WarehousePage() {
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{meta?.note || "—"}</td>
                     <td className="px-2 py-1 text-right">
-                      {(me.data?.canManage || m.created_by === me.data?.user.id) && (
+                      {(me.data?.canManage ||
+                        (me.data?.roles.includes("executive") &&
+                          m.created_by === me.data?.user.id)) && (
                         <Button
                           size="icon"
                           variant="ghost"

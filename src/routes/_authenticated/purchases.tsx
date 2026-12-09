@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
 import { ExpiryBadge } from "@/components/expiry-badge";
+import { LabelProductDialog } from "@/components/label-product-dialog";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
@@ -34,6 +35,18 @@ const config: CrudConfig = {
     assertTallyTransactionCanBeDeleted("purchase", Number(row.id));
     return Promise.resolve();
   },
+  scanMiss: (barcode, onAdded, onClose) => (
+    <LabelProductDialog
+      key={barcode}
+      autoOpen
+      initialType="purchase"
+      initialBarcode={barcode}
+      onAdded={(_, product) => {
+        if (product) onAdded(product);
+      }}
+      onClose={onClose}
+    />
+  ),
   invalidate: ["dashboard"],
   lookups: {
     key: "purchases",

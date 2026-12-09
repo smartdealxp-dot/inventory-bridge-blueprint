@@ -98,7 +98,7 @@ async function loadLookups() {
 function ProductionPage() {
   const qc = useQueryClient();
   const me = useMe();
-  const isAdmin = !!me.data?.isAdmin;
+  const canManage = !!me.data?.canManage;
   const list = useQuery({ queryKey: ["productions"], queryFn: loadProductions });
   const lk = useQuery({ queryKey: ["lookups", "production"], queryFn: loadLookups });
   const [open, setOpen] = useState(false);
@@ -136,8 +136,7 @@ function ProductionPage() {
   }
   const formStockProducts = (lk.data?.stockProducts ?? []).map((product) => ({
     ...product,
-    available:
-      Number(product.current_qty) + (previousSubProductUsage.get(String(product.id)) ?? 0),
+    available: Number(product.current_qty) + (previousSubProductUsage.get(String(product.id)) ?? 0),
   }));
 
   const refresh = () =>
@@ -178,7 +177,9 @@ function ProductionPage() {
       };
     },
     onSuccess: ({ id, wasUpdate }) => {
-      toast.success(`Production batch ${wasUpdate ? "updated" : "saved"}; sub-product stock updated`);
+      toast.success(
+        `Production batch ${wasUpdate ? "updated" : "saved"}; sub-product stock updated`,
+      );
       setOpen(false);
       setEditing(null);
       refresh();
@@ -232,7 +233,9 @@ function ProductionPage() {
   ];
 
   const rows = (list.data ?? []).filter((row) =>
-    `${row.batch_no ?? ""} ${row.product?.name ?? ""} ${row.operator_name ?? ""} ${(row.production_subproducts ?? [])
+    `${row.batch_no ?? ""} ${row.product?.name ?? ""} ${row.operator_name ?? ""} ${(
+      row.production_subproducts ?? []
+    )
       .map((subProduct: ProductionSubProductDetail) => subProduct.name)
       .join(" ")}`
       .toLowerCase()
@@ -328,7 +331,7 @@ function ProductionPage() {
             >
               <Download className="size-4" /> Export
             </Button>
-            {isAdmin && (
+            {canManage && (
               <Button variant="accent" onClick={openNew}>
                 <Plus className="size-4" /> New batch
               </Button>
@@ -361,7 +364,7 @@ function ProductionPage() {
                 <th className="px-3 py-2 text-right font-medium">Produced</th>
                 <th className="px-3 py-2 text-right font-medium">Available</th>
                 <th className="px-3 py-2 font-medium">Operator</th>
-                {isAdmin && <th className="w-24" />}
+                {canManage && <th className="w-24" />}
               </tr>
             </thead>
             <tbody>
@@ -417,26 +420,24 @@ function ProductionPage() {
                     )}
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">
-                    {row.production_subproducts?.length ? (
-                      row.production_subproducts.map((subProduct: ProductionSubProductDetail) => (
-                        <div key={subProduct.id}>
-                          <span className="font-medium text-foreground">{subProduct.name}</span> ·{" "}
-                          <span className="num">
-                            {qty(subProduct.qty)} {subProduct.unit ?? ""} · {qty(subProduct.weight)}{" "}
-                            {subProduct.weight_unit ?? "kg"}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      "—"
-                    )}
+                    {row.production_subproducts?.length
+                      ? row.production_subproducts.map((subProduct: ProductionSubProductDetail) => (
+                          <div key={subProduct.id}>
+                            <span className="font-medium text-foreground">{subProduct.name}</span> ·{" "}
+                            <span className="num">
+                              {qty(subProduct.qty)} {subProduct.unit ?? ""} ·{" "}
+                              {qty(subProduct.weight)} {subProduct.weight_unit ?? "kg"}
+                            </span>
+                          </div>
+                        ))
+                      : "—"}
                   </td>
                   <td className="num px-3 py-2 text-right">
                     {qty(row.qty)} {row.unit ?? ""}
                   </td>
                   <td className="num px-3 py-2 text-right">{qty(row.stock?.available_qty)}</td>
                   <td className="px-3 py-2">{row.operator_name ?? "—"}</td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="px-2 py-1">
                       <div className="flex">
                         <Button
@@ -508,14 +509,18 @@ function ProductionPage() {
                     return;
                   }
                   setMaterials((all) => {
-                    const existing = all.findIndex((material) => material.purchase_id === lot.value);
+                    const existing = all.findIndex(
+                      (material) => material.purchase_id === lot.value,
+                    );
                     if (existing >= 0)
                       return all.map((material, index) =>
                         index === existing
                           ? { ...material, used_qty: String(Number(material.used_qty || 0) + 1) }
                           : material,
                       );
-                    const empty = all.findIndex((material) => !material.purchase_id && !material.used_qty);
+                    const empty = all.findIndex(
+                      (material) => !material.purchase_id && !material.used_qty,
+                    );
                     return empty >= 0
                       ? all.map((material, index) =>
                           index === empty ? { purchase_id: lot.value, used_qty: "1" } : material,
@@ -594,7 +599,9 @@ function ProductionPage() {
                       size="icon"
                       variant="ghost"
                       aria-label="Remove lot"
-                      onClick={() => setMaterials((all) => all.filter((_, itemIndex) => itemIndex !== index))}
+                      onClick={() =>
+                        setMaterials((all) => all.filter((_, itemIndex) => itemIndex !== index))
+                      }
                     >
                       <X className="size-4" />
                     </Button>
@@ -607,7 +614,8 @@ function ProductionPage() {
               <div>
                 <h3 className="text-sm font-semibold">Sub-products</h3>
                 <p className="text-xs text-muted-foreground">
-                  Link an existing stock product, then type any batch-specific name and weight. Saving reduces linked stock.
+                  Link an existing stock product, then type any batch-specific name and weight.
+                  Saving reduces linked stock.
                 </p>
               </div>
               <ScanBox
@@ -618,7 +626,9 @@ function ProductionPage() {
                 onScan={(code) => {
                   const product = formStockProducts.find((item) => item.barcode === code);
                   if (!product) {
-                    toast.error("No stock product matches this barcode. Add its barcode in Products first.");
+                    toast.error(
+                      "No stock product matches this barcode. Add its barcode in Products first.",
+                    );
                     return;
                   }
                   setSubProducts((all) => addScannedSubProduct(all, product));
@@ -626,7 +636,9 @@ function ProductionPage() {
                 }}
               />
               <div className="flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">USB/Bluetooth, camera or manual entry</p>
+                <p className="text-xs text-muted-foreground">
+                  USB/Bluetooth, camera or manual entry
+                </p>
                 <Button type="button" size="sm" variant="outline" onClick={addBlankSubProduct}>
                   <Plus className="size-3" /> Add sub-product
                 </Button>
@@ -637,7 +649,10 @@ function ProductionPage() {
                 </p>
               )}
               {subProducts.map((subProduct, index) => (
-                <div key={index} className="grid items-end gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div
+                  key={index}
+                  className="grid items-end gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4"
+                >
                   <label className="grid gap-1 text-xs font-medium sm:col-span-2">
                     Linked stock product
                     <Select
@@ -758,12 +773,16 @@ function ProductionPage() {
                   </label>
                   <div className="sm:col-span-2 lg:col-span-4">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="num text-xs text-muted-foreground">{subProduct.barcode || "No barcode"}</p>
+                      <p className="num text-xs text-muted-foreground">
+                        {subProduct.barcode || "No barcode"}
+                      </p>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setSubProducts((all) => all.filter((_, itemIndex) => itemIndex !== index))}
+                        onClick={() =>
+                          setSubProducts((all) => all.filter((_, itemIndex) => itemIndex !== index))
+                        }
                       >
                         <X className="size-3" /> Remove
                       </Button>

@@ -14,9 +14,25 @@ import {
 } from "@/components/ui/dialog";
 import { FieldInput, type Field, type Values } from "@/components/crud-page";
 
-export function LabelProductDialog({ onAdded }: { onAdded: (id: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const [values, setValues] = useState<Values>({ type: "sales", price: 0 });
+export function LabelProductDialog({
+  onAdded,
+  initialType = "sales",
+  initialBarcode = "",
+  autoOpen = false,
+  onClose,
+}: {
+  onAdded: (id: number, product?: Values) => void;
+  initialType?: "purchase" | "sales";
+  initialBarcode?: string;
+  autoOpen?: boolean;
+  onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(autoOpen);
+  const [values, setValues] = useState<Values>({
+    type: initialType,
+    price: 0,
+    barcode: initialBarcode,
+  });
   const qc = useQueryClient();
   const fields: Field[] = [
     { name: "name", label: "Product name", type: "text", required: true },
@@ -53,32 +69,43 @@ export function LabelProductDialog({ onAdded }: { onAdded: (id: number) => void 
             status: true,
             qty: 0,
           })
-          .select("id")
+          .select("*")
           .single(),
       );
     },
     onSuccess: (product) => {
-      if (!product) return;
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["lookups"] });
-      onAdded(product.id);
+      onAdded(product.id, product);
       setOpen(false);
-      toast.success("Product added and selected for labels");
+      toast.success(
+        initialType === "purchase"
+          ? "Raw material added; enter its supplier and purchase details."
+          : "Product added and selected for labels",
+      );
     },
     onError: (e: Error) => toast.error(e.message),
   });
   return (
     <>
-      <Button
-        variant="outline"
-        onClick={() => {
-          setValues({ type: "sales", price: 0 });
-          setOpen(true);
+      {!autoOpen && (
+        <Button
+          variant="outline"
+          onClick={() => {
+            setValues({ type: initialType, price: 0, barcode: initialBarcode });
+            setOpen(true);
+          }}
+        >
+          <Plus className="size-4" /> Add product
+        </Button>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(isOpen) => {
+          setOpen(isOpen);
+          if (!isOpen) onClose?.();
         }}
       >
-        <Plus className="size-4" /> Add product
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add product & barcode</DialogTitle>
@@ -96,6 +123,7 @@ export function LabelProductDialog({ onAdded }: { onAdded: (id: number) => void 
                 field={field}
                 values={values}
                 set={(patch) => setValues((v: Values) => ({ ...v, ...patch }))}
+                locked={initialType === "purchase" && field.name === "type"}
               />
             ))}
             <DialogFooter className="sm:col-span-2">

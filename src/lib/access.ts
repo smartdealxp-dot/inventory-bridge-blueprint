@@ -1,6 +1,21 @@
 export type AppRole = "admin" | "store_manager" | "user" | "executive";
 
-const EXECUTIVE_PATHS = new Set(["/warehouse", "/reports", "/account"]);
+const USER_PATHS = new Set([
+  "/account",
+  "/analysis",
+  "/dashboard",
+  "/invoices",
+  "/products",
+  "/production",
+  "/purchases",
+  "/reports",
+  "/warehouse",
+]);
+const MANAGER_ADMIN_PATHS = new Set(["/business", "/tally", "/users"]);
+
+function matchesPath(paths: Set<string>, pathname: string) {
+  return [...paths].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
 
 export function isExecutiveOnly(roles: AppRole[]) {
   return (
@@ -10,7 +25,10 @@ export function isExecutiveOnly(roles: AppRole[]) {
 }
 
 export function canAccessPath(roles: AppRole[], pathname: string) {
-  if (!isExecutiveOnly(roles)) return true;
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return EXECUTIVE_PATHS.has(normalized);
+  if (!roles.length || roles.includes("admin")) return true;
+  if (isExecutiveOnly(roles)) return normalized === "/warehouse";
+  if (roles.includes("store_manager")) return !matchesPath(MANAGER_ADMIN_PATHS, normalized);
+  if (roles.includes("user")) return matchesPath(USER_PATHS, normalized);
+  return false;
 }

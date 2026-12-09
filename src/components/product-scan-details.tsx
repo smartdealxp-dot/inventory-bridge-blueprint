@@ -11,6 +11,8 @@ export type ProductScanInfo = {
   gst_rate?: number | string | null;
   current_qty?: number | string | null;
   packaging_qty?: number | string | null;
+  status?: boolean | null;
+  created_at?: string | null;
   available_qty?: number | string | null;
   batch_no?: string | null;
   expiry_date?: string | null;
@@ -45,8 +47,14 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
     product.packaging_qty != null
       ? { label: "Packaging qty", value: `${qty(product.packaging_qty)} ${product.unit ?? ""}` }
       : null,
+    product.status != null
+      ? { label: "Status", value: product.status ? "Active" : "Inactive" }
+      : null,
     product.available_qty != null
       ? { label: "Available", value: `${qty(product.available_qty)} ${product.unit ?? ""}` }
+      : null,
+    product.created_at
+      ? { label: "Created", value: new Date(product.created_at).toLocaleDateString("en-IN") }
       : null,
     product.batch_no ? { label: "Batch / lot", value: product.batch_no } : null,
     product.expiry_date ? { label: "Expiry", value: product.expiry_date } : null,

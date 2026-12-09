@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { money, qty } from "@/lib/stock";
+import { canAccessPath } from "@/lib/access";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => pageHead("Dashboard", "Inventory, activity and sales performance at a glance."),
@@ -187,7 +188,7 @@ function Dashboard() {
   const me = useMe();
   const data = d.data;
   const canManage = !!me.data?.canManage;
-  const isAdmin = !!me.data?.isAdmin;
+  const canViewPath = (path: string) => !!me.data && canAccessPath(me.data.roles, path);
   const firstName = me.data?.user.name.trim().split(/\s+/)[0];
   const greeting =
     new Date().getHours() < 12
@@ -209,7 +210,7 @@ function Dashboard() {
           { label: "Scan stock", to: "/scan" as const, icon: Barcode },
         ]
       : []),
-    ...(me.data?.isAdmin
+    ...(canViewPath("/production")
       ? [{ label: "Production", to: "/production" as const, icon: Factory }]
       : []),
     { label: "Reports", to: "/reports" as const, icon: FileSpreadsheet },
@@ -310,7 +311,7 @@ function Dashboard() {
             icon: Package,
             tone: "text-primary",
             bg: "bg-primary/10",
-            to: canManage ? ("/warehouse" as const) : ("/reports" as const),
+            to: canViewPath("/warehouse") ? ("/warehouse" as const) : ("/reports" as const),
           },
           {
             label: "Finished goods available",
@@ -319,7 +320,7 @@ function Dashboard() {
             icon: Boxes,
             tone: "text-success",
             bg: "bg-success/10",
-            to: isAdmin ? ("/production" as const) : ("/reports" as const),
+            to: canViewPath("/production") ? ("/production" as const) : ("/reports" as const),
           },
           {
             label: "Purchase value this month",
@@ -328,7 +329,7 @@ function Dashboard() {
             icon: ShoppingCart,
             tone: "text-accent",
             bg: "bg-accent/15",
-            to: canManage ? ("/purchases" as const) : ("/reports" as const),
+            to: canViewPath("/purchases") ? ("/purchases" as const) : ("/reports" as const),
           },
           {
             label: "Expiry alerts",
@@ -337,7 +338,7 @@ function Dashboard() {
             icon: Undo2,
             tone: data?.expiring.length ? "text-destructive" : "text-success",
             bg: data?.expiring.length ? "bg-destructive/10" : "bg-success/10",
-            to: canManage ? ("/purchases" as const) : ("/reports" as const),
+            to: canViewPath("/purchases") ? ("/purchases" as const) : ("/reports" as const),
           },
         ].map((stat) => (
           <Link
@@ -465,7 +466,7 @@ function Dashboard() {
           </div>
           <div className="space-y-3 p-4">
             <Link
-              to={canManage ? "/warehouse" : "/reports"}
+              to={canViewPath("/warehouse") ? "/warehouse" : "/reports"}
               className="block rounded-xl bg-muted/60 p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-center gap-2 text-sm font-medium">
@@ -477,7 +478,7 @@ function Dashboard() {
               </div>
             </Link>
             <Link
-              to={isAdmin ? "/production" : "/reports"}
+              to={canViewPath("/production") ? "/production" : "/reports"}
               className="block rounded-xl bg-muted/60 p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-center gap-2 text-sm font-medium">
@@ -508,7 +509,7 @@ function Dashboard() {
               <p className="mt-1 text-xs text-muted-foreground">Lots that need attention soon</p>
             </div>
             <Link
-              to={canManage ? "/purchases" : "/reports"}
+              to={canViewPath("/purchases") ? "/purchases" : "/reports"}
               className="text-xs font-medium text-primary hover:underline"
             >
               View purchases
@@ -529,7 +530,7 @@ function Dashboard() {
               {data.expiring.slice(0, 5).map((lot) => (
                 <li key={lot.purchase_id}>
                   <Link
-                    to={canManage ? "/purchases" : "/reports"}
+                    to={canViewPath("/purchases") ? "/purchases" : "/reports"}
                     className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <span
@@ -584,7 +585,7 @@ function Dashboard() {
               {data.activity.slice(0, 6).map((item) => (
                 <li key={item.key}>
                   <Link
-                    to={canManage ? item.to : "/reports"}
+                    to={canViewPath(item.to) ? item.to : "/reports"}
                     className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <span

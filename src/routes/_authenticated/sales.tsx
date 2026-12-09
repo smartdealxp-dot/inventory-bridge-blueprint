@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
-import { money, qty } from "@/lib/stock";
+import { money, qty, saleReturnable } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
+
+const returnedQty = (sale: { sales_returns?: { return_qty: number | string }[] }) =>
+  (sale.sales_returns ?? []).reduce((total, item) => total + Number(item.return_qty), 0);
 
 const config: CrudConfig = {
   transaction: {
@@ -18,7 +21,7 @@ const config: CrudConfig = {
   table: "sales",
   source: tableSource(
     "sales",
-    "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+    "*, customer:customers(name), product:products(name), batch:productions(batch_no), sales_returns(return_qty)",
   ),
   noun: "Sale",
   afterSave: (id) => syncTallyRecord("sale", id),
@@ -62,6 +65,16 @@ const config: CrudConfig = {
     { label: "Product", render: (r) => r.product?.name },
     { label: "Batch", render: (r) => <span className="num">{r.batch?.batch_no ?? "—"}</span> },
     { label: "Qty", num: true, render: (r) => `${qty(r.qty)} ${r.unit ?? ""}` },
+    {
+      label: "Returned",
+      num: true,
+      render: (r) => `${qty(returnedQty(r))} ${r.unit ?? ""}`,
+    },
+    {
+      label: "Returnable",
+      num: true,
+      render: (r) => `${qty(saleReturnable(r.qty, returnedQty(r)))} ${r.unit ?? ""}`,
+    },
     { label: "Rate", num: true, render: (r) => money(r.price) },
     { label: "Amount", num: true, render: (r) => money(Number(r.qty) * Number(r.price)) },
   ],
@@ -129,6 +142,8 @@ const config: CrudConfig = {
     product: r.product?.name,
     batch: r.batch?.batch_no,
     qty: r.qty,
+    returned: returnedQty(r),
+    returnable: saleReturnable(r.qty, returnedQty(r)),
     unit: r.unit,
     rate: r.price,
     amount: Number(r.qty) * Number(r.price),

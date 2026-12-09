@@ -32,15 +32,19 @@ import { canAccessPath } from "@/lib/access";
 
 type NavItem = { to: string; label: string; icon: typeof Boxes; roles?: AppRole[] };
 const ALL: AppRole[] = ["admin", "store_manager", "user"];
+const VIEW_OPERATIONS: AppRole[] = ["admin", "store_manager", "user"];
 const MGR: AppRole[] = ["admin", "store_manager"];
-const WAREHOUSE: AppRole[] = ["admin", "store_manager", "executive"];
+const WAREHOUSE: AppRole[] = [...VIEW_OPERATIONS, "executive"];
 
 const NAV: { section: string; items: NavItem[] }[] = [
-  { section: "Overview", items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ALL }] },
+  {
+    section: "Overview",
+    items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ALL }],
+  },
   {
     section: "Masters",
     items: [
-      { to: "/products", label: "Products", icon: Package, roles: MGR },
+      { to: "/products", label: "Products", icon: Package, roles: VIEW_OPERATIONS },
       { to: "/suppliers", label: "Suppliers", icon: Truck, roles: MGR },
       { to: "/customers", label: "Customers", icon: Users, roles: MGR },
     ],
@@ -48,10 +52,10 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Movements",
     items: [
-      { to: "/purchases", label: "Purchases", icon: ShoppingCart, roles: MGR },
+      { to: "/purchases", label: "Purchases", icon: ShoppingCart, roles: VIEW_OPERATIONS },
       { to: "/purchase-returns", label: "Purchase returns", icon: Undo2, roles: MGR },
       { to: "/warehouse", label: "Warehouse stock", icon: Warehouse, roles: WAREHOUSE },
-      { to: "/production", label: "Production", icon: Factory, roles: ["admin"] },
+      { to: "/production", label: "Production", icon: Factory, roles: VIEW_OPERATIONS },
       { to: "/sales", label: "Sales", icon: Receipt, roles: MGR },
       { to: "/sales-returns", label: "Sales returns", icon: RotateCcw, roles: MGR },
     ],
@@ -112,7 +116,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
       })
       .catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : "Could not retry pending Tally syncs.");
+        toast.error(
+          error instanceof Error ? error.message : "Could not retry pending Tally syncs.",
+        );
       });
   }, [me.data?.canManage]);
 
@@ -135,13 +141,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Boxes className="size-4" />
           </div>
           <div>
-            <div className="text-sm font-bold tracking-wide text-sidebar-accent-foreground">STOCKLINE</div>
+            <div className="text-sm font-bold tracking-wide text-sidebar-accent-foreground">
+              STOCKLINE
+            </div>
             <div className="text-[10px] uppercase tracking-[0.2em] opacity-60">Inventory</div>
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           {NAV.map((sec) => {
-            const items = sec.items.filter((i) => !i.roles || i.roles.some((r) => roles.includes(r)));
+            const items = sec.items.filter(
+              (i) => !i.roles || i.roles.some((r) => roles.includes(r)),
+            );
             if (!items.length) return null;
             return (
               <div key={sec.section} className="mt-4">
@@ -167,12 +177,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="border-t border-sidebar-border p-3">
-          <Link to="/account" className="block rounded px-2 py-1.5 hover:bg-sidebar-accent">
-            <div className="truncate text-sm text-sidebar-accent-foreground">
-              {me.data?.user.name ?? me.data?.user.email}
+          {canAccessPath(roles, "/account") ? (
+            <Link to="/account" className="block rounded px-2 py-1.5 hover:bg-sidebar-accent">
+              <div className="truncate text-sm text-sidebar-accent-foreground">
+                {me.data?.user.name ?? me.data?.user.email}
+              </div>
+              <div className="text-xs opacity-60">
+                {roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet"}
+              </div>
+            </Link>
+          ) : (
+            <div className="rounded px-2 py-1.5">
+              <div className="truncate text-sm text-sidebar-accent-foreground">
+                {me.data?.user.name ?? me.data?.user.email}
+              </div>
+              <div className="text-xs opacity-60">{roles.map((r) => ROLE_LABEL[r]).join(", ")}</div>
             </div>
-            <div className="text-xs opacity-60">{roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet"}</div>
-          </Link>
+          )}
           <button
             onClick={signOut}
             className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-sidebar-accent"
@@ -190,7 +211,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!online && (
             <div className="mb-4 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
               <WifiOff className="size-4 shrink-0" />
-              <span>You are offline. The app shell is available, but login and data features need an internet connection.</span>
+              <span>
+                You are offline. The app shell is available, but login and data features need an
+                internet connection.
+              </span>
             </div>
           )}
           {me.data && roles.length === 0 ? (
@@ -210,7 +234,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function MobileNav({ roles }: { roles: AppRole[] }) {
-  const items = NAV.flatMap((s) => s.items).filter((i) => !i.roles || i.roles.some((r) => roles.includes(r)));
+  const items = NAV.flatMap((s) => s.items).filter(
+    (i) => !i.roles || i.roles.some((r) => roles.includes(r)),
+  );
   const navigate = useNavigate();
   return (
     <select
@@ -226,7 +252,7 @@ function MobileNav({ roles }: { roles: AppRole[] }) {
           {i.label}
         </option>
       ))}
-      <option value="/account">Account</option>
+      {canAccessPath(roles, "/account") && <option value="/account">Account</option>}
     </select>
   );
 }
@@ -255,8 +281,23 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
   return <div className={`rounded-md border bg-card shadow-panel ${className}`}>{children}</div>;
 }
 
-export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: "accent" | "success" | "warning" }) {
-  const bar = tone === "success" ? "bg-success" : tone === "warning" ? "bg-warning" : tone === "accent" ? "bg-accent" : "bg-primary";
+export function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: ReactNode;
+  tone?: "accent" | "success" | "warning";
+}) {
+  const bar =
+    tone === "success"
+      ? "bg-success"
+      : tone === "warning"
+        ? "bg-warning"
+        : tone === "accent"
+          ? "bg-accent"
+          : "bg-primary";
   return (
     <Panel className="relative overflow-hidden p-4">
       <span className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
