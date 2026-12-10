@@ -1,5 +1,7 @@
 export type ManagedRole = "admin" | "store_manager" | "user" | "executive";
 
+export const MIN_USER_PASSWORD_LENGTH = 6;
+
 export type NewUserInput = {
   name: string;
   email: string;
@@ -25,7 +27,8 @@ export function parseNewUserInput(input: unknown): NewUserInput {
 
   if (!name) throw new Error("Name is required.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
-  if (password.length < 10) throw new Error("Password must be at least 10 characters.");
+  if (password.length < MIN_USER_PASSWORD_LENGTH)
+    throw new Error(`Password must be at least ${MIN_USER_PASSWORD_LENGTH} characters.`);
   if (!isManagedRole(role)) throw new Error("Choose a supported role.");
 
   return { name, email, mobile, password, role };

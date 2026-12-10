@@ -6,6 +6,7 @@
 - [x] Reports: production sub-product report, date filters, export and clickable product details.
 - [x] Verify authenticated production flow, scanner behavior, tests and preview build.
 - [x] User management: verify account creation and add Executive access limited to Warehouse, Reports and Account.
+- [x] User management: accept short and long initial passwords within the Cloud Auth minimum; explain duplicate-email errors.
 - [x] Commit the completed update; Vercel deployment requires the connected repository to pick up the commit.
 
 ## Previous upgrade scope
