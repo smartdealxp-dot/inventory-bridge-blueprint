@@ -7,6 +7,7 @@ describe("Executive access", () => {
     expect(isExecutiveOnly([...roles])).toBe(true);
     expect(canAccessPath([...roles], "/warehouse")).toBe(true);
     expect(canAccessPath([...roles], "/reports")).toBe(true);
+    expect(canAccessPath([...roles], "/reports/stock")).toBe(true);
     expect(canAccessPath([...roles], "/account")).toBe(false);
     expect(canAccessPath([...roles], "/dashboard")).toBe(false);
     expect(canAccessPath([...roles], "/production")).toBe(false);
