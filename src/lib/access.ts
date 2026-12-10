@@ -27,7 +27,7 @@ export function isExecutiveOnly(roles: AppRole[]) {
 export function canAccessPath(roles: AppRole[], pathname: string) {
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (!roles.length || roles.includes("admin")) return true;
-  if (isExecutiveOnly(roles)) return normalized === "/warehouse";
+  if (isExecutiveOnly(roles)) return normalized === "/warehouse" || normalized === "/reports";
   if (roles.includes("store_manager")) return !matchesPath(MANAGER_ADMIN_PATHS, normalized);
   if (roles.includes("user")) return matchesPath(USER_PATHS, normalized);
   return false;

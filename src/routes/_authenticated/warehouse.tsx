@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { ScanBox } from "@/components/scan-box";
 import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
+import { ProductStockDetails, type StockDetailsProduct } from "@/components/product-stock-details";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -67,6 +69,7 @@ function WarehousePage() {
   const [productId, setProductId] = useState("");
   const [search, setSearch] = useState("");
   const [last, setLast] = useState<{ product: Found; change: number; after: number } | null>(null);
+  const [detailProduct, setDetailProduct] = useState<StockDetailsProduct | null>(null);
 
   const products = useQuery({
     queryKey: ["products", "warehouse"],
@@ -89,7 +92,7 @@ function WarehousePage() {
     queryFn: () =>
       rowsOf(
         "stock_movements",
-        "*, product:products(name,unit,barcode,price,type,hsn_code,gst_rate,description)",
+        "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty,created_at)",
         (q) =>
           q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
       ),
@@ -437,7 +440,29 @@ function WarehousePage() {
                       {meta ? warehouseDisplayName(meta.warehouse) : "—"}
                     </td>
                     <td className="px-3 py-2">{change >= 0 ? "Stock in" : "Stock out"}</td>
-                    <td className="px-3 py-2">{m.product?.name ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      {m.product ? (
+                        <Button
+                          variant="link"
+                          className="h-auto p-0 font-medium"
+                          onClick={() =>
+                            setDetailProduct({
+                              id: m.product.id,
+                              name: m.product.name,
+                              unit: m.product.unit,
+                              barcode: m.product.barcode,
+                              type: m.product.type,
+                              opening_qty: m.product.qty,
+                              created_at: m.product.created_at,
+                            })
+                          }
+                        >
+                          {m.product.name}
+                        </Button>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="num px-3 py-2">{m.product?.barcode ?? "—"}</td>
                     <td
                       className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}
@@ -467,6 +492,14 @@ function WarehousePage() {
           </table>
         </div>
       </Panel>
+      <Dialog open={!!detailProduct} onOpenChange={(isOpen) => !isOpen && setDetailProduct(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-6xl">
+          <DialogHeader>
+            <DialogTitle>Stock history · {detailProduct?.name ?? ""}</DialogTitle>
+          </DialogHeader>
+          {detailProduct && <ProductStockDetails product={detailProduct} />}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

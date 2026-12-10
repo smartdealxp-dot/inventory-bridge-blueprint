@@ -4,13 +4,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { ExpiryBadge } from "@/components/expiry-badge";
+import { ProductStockDetails, type StockDetailsProduct } from "@/components/product-stock-details";
 import { ProductionDetailsDialog, type ProductionDetail } from "@/components/production-details";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
 import { downloadExcel, money, qty } from "@/lib/stock";
+import { totalSubProductWeight } from "@/lib/transaction-rules";
 import { parseWarehouseNote, warehouseDisplayName } from "@/lib/warehouse";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -45,7 +48,7 @@ async function load(): Promise<Report[]> {
   ] = await Promise.all([
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
-    rowsOf("products", "id,name,type,unit"),
+    rowsOf("products", "id,name,type,unit,barcode,qty,created_at"),
     rowsOf("suppliers", "id,name"),
     rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
       q.order("purchase_date", { ascending: false }),
@@ -83,6 +86,12 @@ async function load(): Promise<Report[]> {
   const currentQty = new Map(
     currentStock.map((item) => [item.product_id, Number(item.current_qty)]),
   );
+  const purchaseLotBalance = new Map(
+    lots.map((lot) => [lot.purchase_id, Number(lot.available_qty)]),
+  );
+  const batchBalance = new Map(
+    batches.map((batch) => [batch.production_id, Number(batch.available_qty)]),
+  );
   const raw = lots.map((l) => ({
     material: pn.get(l.product_id)?.name,
     lot: l.batch_no,
@@ -92,7 +101,7 @@ async function load(): Promise<Report[]> {
     purchased: Number(l.purchased_qty),
     returned: Number(l.returned_qty),
     used: Number(l.used_qty),
-    available: Number(l.available_qty),
+    balance: Number(l.available_qty),
     unit: l.unit,
   }));
   const fg = batches.map((b) => ({
@@ -103,7 +112,7 @@ async function load(): Promise<Report[]> {
     produced: Number(b.produced_qty),
     sold: Number(b.sold_qty),
     returned: Number(b.returned_qty),
-    available: Number(b.available_qty),
+    balance: Number(b.available_qty),
     unit: b.unit,
   }));
   const productionSubProducts = subProducts.map((subProduct) => ({
@@ -118,6 +127,7 @@ async function load(): Promise<Report[]> {
     unit: subProduct.unit,
     weight: Number(subProduct.weight),
     weight_unit: subProduct.weight_unit,
+    total_weight: totalSubProductWeight(subProduct.qty, subProduct.weight),
   }));
   const productionDetails = productionRows as ProductionDetail[];
   const purchased = purchases.map((p) => ({
@@ -128,6 +138,7 @@ async function load(): Promise<Report[]> {
     supplier: p.supplier?.name,
     material: p.product?.name,
     qty: Number(p.qty),
+    balance: purchaseLotBalance.get(p.id) ?? 0,
     unit: p.unit,
     rate: Number(p.price),
     amount: Number(p.qty) * Number(p.price),
@@ -141,6 +152,7 @@ async function load(): Promise<Report[]> {
     batch: s.batch?.batch_no,
     salesperson: s.sales_name,
     qty: Number(s.qty),
+    balance: batchBalance.get(s.production_id) ?? 0,
     unit: s.unit,
     rate: Number(s.price),
     amount: Number(s.qty) * Number(s.price),
@@ -152,6 +164,7 @@ async function load(): Promise<Report[]> {
     product: r.product?.name,
     batch: r.batch?.batch_no,
     qty: Number(r.return_qty),
+    balance: batchBalance.get(r.production_id) ?? 0,
     unit: r.unit,
     rate: Number(r.price),
     credit: Number(r.return_qty) * Number(r.price),
@@ -164,6 +177,7 @@ async function load(): Promise<Report[]> {
     material: r.product?.name,
     lot: r.batch_no,
     qty: Number(r.return_qty),
+    balance: purchaseLotBalance.get(r.purchase_id) ?? 0,
     unit: r.unit,
     rate: Number(r.price),
     credit: Number(r.return_qty) * Number(r.price),
@@ -187,12 +201,27 @@ async function load(): Promise<Report[]> {
   });
   const summary = new Map<
     string,
-    { product: string; type: string; unit: string; in: number; out: number; balance: number }
+    {
+      product_id?: number;
+      product: string;
+      barcode?: string | null;
+      opening_qty?: number;
+      created_at?: string | null;
+      type: string;
+      unit: string;
+      in: number;
+      out: number;
+      balance: number;
+    }
   >();
   for (const l of lots) {
     const p = pn.get(l.product_id);
     const s = summary.get(`r${l.product_id}`) ?? {
+      product_id: p?.id,
       product: p?.name,
+      barcode: p?.barcode,
+      opening_qty: Number(p?.qty ?? 0),
+      created_at: p?.created_at,
       type: "Raw material",
       unit: p?.unit ?? "",
       in: 0,
@@ -207,7 +236,11 @@ async function load(): Promise<Report[]> {
   for (const b of batches) {
     const p = pn.get(b.product_id);
     const s = summary.get(`f${b.product_id}`) ?? {
+      product_id: p?.id,
       product: p?.name,
+      barcode: p?.barcode,
+      opening_qty: Number(p?.qty ?? 0),
+      created_at: p?.created_at,
       type: "Finished good",
       unit: p?.unit ?? "",
       in: 0,
@@ -240,7 +273,7 @@ async function load(): Promise<Report[]> {
           purchased: 0,
           returned: 0,
           used: 0,
-          available: 0,
+          balance: 0,
           unit: 0,
         },
       ),
@@ -250,7 +283,7 @@ async function load(): Promise<Report[]> {
     {
       key: "fg",
       label: "Finished batches",
-      cols: ["product", "batch", "made_on", "produced", "sold", "returned", "available", "unit"],
+      cols: ["product", "batch", "made_on", "produced", "sold", "returned", "balance", "unit"],
       rows: fg,
       dateField: "made_on",
       productionDetails,
@@ -269,6 +302,7 @@ async function load(): Promise<Report[]> {
         "unit",
         "weight",
         "weight_unit",
+        "total_weight",
       ],
       rows: productionSubProducts,
       dateField: "date",
@@ -286,6 +320,7 @@ async function load(): Promise<Report[]> {
           supplier: 0,
           material: 0,
           qty: 0,
+          balance: 0,
           unit: 0,
           rate: 0,
           amount: 0,
@@ -307,6 +342,7 @@ async function load(): Promise<Report[]> {
           batch: 0,
           salesperson: 0,
           qty: 0,
+          balance: 0,
           unit: 0,
           rate: 0,
           amount: 0,
@@ -326,6 +362,7 @@ async function load(): Promise<Report[]> {
           product: 0,
           batch: 0,
           qty: 0,
+          balance: 0,
           unit: 0,
           rate: 0,
           credit: 0,
@@ -346,6 +383,7 @@ async function load(): Promise<Report[]> {
           material: 0,
           lot: 0,
           qty: 0,
+          balance: 0,
           unit: 0,
           rate: 0,
           credit: 0,
@@ -385,6 +423,7 @@ function Reports() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [productionDetail, setProductionDetail] = useState<ProductionDetail | null>(null);
+  const [stockProductDetail, setStockProductDetail] = useState<StockDetailsProduct | null>(null);
   const r = d.data?.find((x) => x.key === tab);
   const filteredRows = useMemo(() => {
     if (!r) return [];
@@ -427,13 +466,26 @@ function Reports() {
   const productionById = new Map(
     (r?.productionDetails ?? []).map((production) => [Number(production.id), production]),
   );
+  const stockProductById = new Map<number, StockDetailsProduct>();
+  for (const row of d.data?.find((report) => report.key === "summary")?.rows ?? []) {
+    const id = Number(row["product_id"]);
+    if (!Number.isFinite(id)) continue;
+    stockProductById.set(id, {
+      id,
+      name: String(row["product"] ?? ""),
+      type: typeof row["type"] === "string" ? row["type"] : null,
+      unit: typeof row["unit"] === "string" ? row["unit"] : null,
+      barcode: typeof row["barcode"] === "string" ? row["barcode"] : null,
+      current_qty: Number(row["balance"] ?? 0),
+      opening_qty: Number(row["opening_qty"] ?? 0),
+      created_at: typeof row["created_at"] === "string" ? row["created_at"] : null,
+    });
+  }
   const subProductWeightKg =
     r?.key === "production-subproducts"
       ? filteredRows.reduce(
           (total, row) =>
-            total +
-            (Number(row["weight"] ?? 0) * Number(row["qty"] ?? 0)) /
-              (row["weight_unit"] === "g" ? 1000 : 1),
+            total + Number(row["total_weight"] ?? 0) / (row["weight_unit"] === "g" ? 1000 : 1),
           0,
         )
       : null;
@@ -441,7 +493,7 @@ function Reports() {
     <>
       <PageHeader
         title="Reports"
-        description="Filter stock, production sub-products, purchases, sales, returns and warehouse reports; click a main product for batch details."
+        description="Filter stock, production sub-products, purchases, sales, returns and warehouse reports; click a stock product or balance for full history."
         actions={
           <Button
             variant="outline"
@@ -534,12 +586,31 @@ function Reports() {
                     const linkedProduction = row["production_id"]
                       ? productionById.get(Number(row["production_id"]))
                       : undefined;
+                    const stockProduct =
+                      r.key === "summary" ? stockProductById.get(Number(row["product_id"])) : null;
                     return (
                       <td
                         key={c}
                         className={`px-3 py-2 ${typeof row[c] === "number" ? "num text-right" : ""}`}
                       >
-                        {c === "product" && linkedProduction ? (
+                        {stockProduct && c === "product" ? (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0 font-medium"
+                            onClick={() => setStockProductDetail(stockProduct)}
+                          >
+                            {String(row[c] ?? "—")}
+                          </Button>
+                        ) : stockProduct && c === "balance" ? (
+                          <Button
+                            variant="link"
+                            className="h-auto p-0 font-medium"
+                            aria-label={`View stock history for ${stockProduct.name}`}
+                            onClick={() => setStockProductDetail(stockProduct)}
+                          >
+                            {qty(Number(row[c] ?? 0))} {stockProduct.unit ?? ""}
+                          </Button>
+                        ) : c === "product" && linkedProduction ? (
                           <Button
                             variant="link"
                             className="h-auto p-0 font-medium"
@@ -571,6 +642,17 @@ function Reports() {
         production={productionDetail}
         onClose={() => setProductionDetail(null)}
       />
+      <Dialog
+        open={!!stockProductDetail}
+        onOpenChange={(isOpen) => !isOpen && setStockProductDetail(null)}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-6xl">
+          <DialogHeader>
+            <DialogTitle>Stock history · {stockProductDetail?.name ?? ""}</DialogTitle>
+          </DialogHeader>
+          {stockProductDetail && <ProductStockDetails product={stockProductDetail} />}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

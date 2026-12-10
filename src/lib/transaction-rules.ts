@@ -59,6 +59,12 @@ export type SubProductLine = {
   weight_unit: "g" | "kg";
 };
 
+export function totalSubProductWeight(quantity: unknown, weightPerUnit: unknown) {
+  const qty = Number(quantity);
+  const weight = Number(weightPerUnit);
+  return Number.isFinite(qty) && Number.isFinite(weight) ? qty * weight : 0;
+}
+
 export function addScannedSubProduct(
   lines: SubProductLine[],
   product: { id: string | number; name: string; barcode: string; unit?: string | null },

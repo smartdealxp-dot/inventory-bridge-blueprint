@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { canAccessPath, isExecutiveOnly } from "@/lib/access";
 
 describe("Executive access", () => {
-  it("allows an Executive-only user to access Warehouse only", () => {
+  it("allows an Executive-only user to access Warehouse and Reports", () => {
     const roles = ["executive"] as const;
     expect(isExecutiveOnly([...roles])).toBe(true);
     expect(canAccessPath([...roles], "/warehouse")).toBe(true);
-    expect(canAccessPath([...roles], "/reports")).toBe(false);
+    expect(canAccessPath([...roles], "/reports")).toBe(true);
     expect(canAccessPath([...roles], "/account")).toBe(false);
     expect(canAccessPath([...roles], "/dashboard")).toBe(false);
     expect(canAccessPath([...roles], "/production")).toBe(false);

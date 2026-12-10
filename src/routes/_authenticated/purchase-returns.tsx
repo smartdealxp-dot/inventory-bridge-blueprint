@@ -17,6 +17,7 @@ const config: CrudConfig = {
   description: "Raw material sent back to the supplier from a purchase lot.",
   table: "purchase_returns",
   source: tableSource("purchase_returns", "*, supplier:suppliers(name), product:products(name)"),
+  adminOnlyDelete: true,
   noun: "Purchase return",
   afterSave: (id) => syncTallyRecord("purchase_return", id),
   beforeDelete: (row) => {

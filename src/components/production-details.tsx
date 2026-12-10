@@ -6,6 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { qty } from "@/lib/stock";
+import { totalSubProductWeight } from "@/lib/transaction-rules";
 
 export type ProductionSubProductDetail = {
   id?: number;
@@ -110,7 +111,8 @@ export function ProductionDetailsDialog({
                         <th className="px-3 py-2 font-medium">Stock product</th>
                         <th className="px-3 py-2 font-medium">Barcode</th>
                         <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                        <th className="px-3 py-2 text-right font-medium">Weight</th>
+                        <th className="px-3 py-2 text-right font-medium">Weight per unit</th>
+                        <th className="px-3 py-2 text-right font-medium">Total weight</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -124,6 +126,10 @@ export function ProductionDetailsDialog({
                           </td>
                           <td className="num px-3 py-2 text-right">
                             {qty(subProduct.weight)} {subProduct.weight_unit ?? "kg"}
+                          </td>
+                          <td className="num px-3 py-2 text-right">
+                            {qty(totalSubProductWeight(subProduct.qty, subProduct.weight))}{" "}
+                            {subProduct.weight_unit ?? "kg"}
                           </td>
                         </tr>
                       ))}

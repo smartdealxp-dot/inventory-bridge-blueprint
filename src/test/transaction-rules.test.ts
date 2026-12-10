@@ -6,6 +6,7 @@ import {
   nextScannedQuantity,
   quantityError,
   subProductError,
+  totalSubProductWeight,
   type SubProductLine,
 } from "@/lib/transaction-rules";
 
@@ -58,12 +59,28 @@ describe("transaction safeguards", () => {
   });
 
   it("increments only the scanned sub-product and preserves its weight", () => {
-    const first = addScannedSubProduct([], { id: 7, name: "Plastic cap", barcode: "CAP1", unit: "pcs" });
+    const first = addScannedSubProduct([], {
+      id: 7,
+      name: "Plastic cap",
+      barcode: "CAP1",
+      unit: "pcs",
+    });
     const withWeight = [{ ...first[0]!, weight: "0.25" }];
-    const second = addScannedSubProduct(withWeight, { id: 7, name: "Plastic cap", barcode: "CAP1", unit: "pcs" });
+    const second = addScannedSubProduct(withWeight, {
+      id: 7,
+      name: "Plastic cap",
+      barcode: "CAP1",
+      unit: "pcs",
+    });
     expect(second).toHaveLength(1);
     expect(second[0]?.qty).toBe("2");
     expect(second[0]?.weight).toBe("0.25");
+  });
+
+  it("calculates total weight from manual or scanned quantity and per-unit weight", () => {
+    expect(totalSubProductWeight("2", "25")).toBe(50);
+    expect(totalSubProductWeight(3, 30)).toBe(90);
+    expect(totalSubProductWeight("", "25")).toBe(0);
   });
 
   it("requires a linked stock product, name and positive quantity", () => {
@@ -77,7 +94,12 @@ describe("transaction safeguards", () => {
       weight_unit: "kg",
     };
     expect(subProductError([line], [])).not.toBeNull();
-    expect(subProductError([{ ...line, product_id: "7", name: "Cap", qty: "1" }], [{ id: "7", available: 2 }])).toBeNull();
+    expect(
+      subProductError(
+        [{ ...line, product_id: "7", name: "Cap", qty: "1" }],
+        [{ id: "7", available: 2 }],
+      ),
+    ).toBeNull();
   });
 
   it("rejects negative weight and combined sub-product usage above stock", () => {
@@ -90,7 +112,9 @@ describe("transaction safeguards", () => {
       weight: "0",
       weight_unit: "kg",
     };
-    expect(subProductError([{ ...line, weight: "-1" }], [{ id: "7", available: 10 }])).not.toBeNull();
+    expect(
+      subProductError([{ ...line, weight: "-1" }], [{ id: "7", available: 10 }]),
+    ).not.toBeNull();
     expect(subProductError([line, line], [{ id: "7", available: 3 }])).not.toBeNull();
     expect(subProductError([line, line], [{ id: "7", available: 4 }])).toBeNull();
   });

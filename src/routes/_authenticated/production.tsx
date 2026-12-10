@@ -38,6 +38,7 @@ import {
   materialError,
   quantityError,
   subProductError,
+  totalSubProductWeight,
   type SubProductLine,
 } from "@/lib/transaction-rules";
 
@@ -99,6 +100,7 @@ function ProductionPage() {
   const qc = useQueryClient();
   const me = useMe();
   const canManage = !!me.data?.canManage;
+  const isAdmin = !!me.data?.isAdmin;
   const list = useQuery({ queryKey: ["productions"], queryFn: loadProductions });
   const lk = useQuery({ queryKey: ["lookups", "production"], queryFn: loadLookups });
   const [open, setOpen] = useState(false);
@@ -320,10 +322,14 @@ function ProductionPage() {
                     available: row.stock?.available_qty,
                     operator: row.operator_name,
                     subproducts: (row.production_subproducts ?? [])
-                      .map(
-                        (subProduct: ProductionSubProductDetail) =>
-                          `${subProduct.name}: ${subProduct.qty} ${subProduct.unit ?? ""}, ${subProduct.weight} ${subProduct.weight_unit ?? "kg"}`,
-                      )
+                      .map((subProduct: ProductionSubProductDetail) => {
+                        const weightUnit = subProduct.weight_unit ?? "kg";
+                        const totalWeight = totalSubProductWeight(
+                          subProduct.qty,
+                          subProduct.weight,
+                        );
+                        return `${subProduct.name}: ${subProduct.qty} ${subProduct.unit ?? ""}, ${subProduct.weight} ${weightUnit}/unit, ${totalWeight} ${weightUnit} total`;
+                      })
                       .join(" | "),
                   })),
                 )
@@ -426,7 +432,9 @@ function ProductionPage() {
                             <span className="font-medium text-foreground">{subProduct.name}</span> ·{" "}
                             <span className="num">
                               {qty(subProduct.qty)} {subProduct.unit ?? ""} ·{" "}
-                              {qty(subProduct.weight)} {subProduct.weight_unit ?? "kg"}
+                              {qty(subProduct.weight)} {subProduct.weight_unit ?? "kg"}/unit ·{" "}
+                              {qty(totalSubProductWeight(subProduct.qty, subProduct.weight))}{" "}
+                              {subProduct.weight_unit ?? "kg"} total
                             </span>
                           </div>
                         ))
@@ -448,25 +456,27 @@ function ProductionPage() {
                         >
                           <Pencil className="size-4" />
                         </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Delete batch"
-                          onClick={() => {
-                            if (Number(row.stock?.sold_qty) > 0) {
-                              toast.error("This batch has sales — delete those first.");
-                              return;
-                            }
-                            if (
-                              confirm(
-                                `Delete batch ${row.batch_no ?? row.id}? Raw material and sub-product stock will go back.`,
+                        {isAdmin && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label="Delete batch"
+                            onClick={() => {
+                              if (Number(row.stock?.sold_qty) > 0) {
+                                toast.error("This batch has sales — delete those first.");
+                                return;
+                              }
+                              if (
+                                confirm(
+                                  `Delete batch ${row.batch_no ?? row.id}? Raw material and sub-product stock will go back.`,
+                                )
                               )
-                            )
-                              remove.mutate(row.id);
-                          }}
-                        >
-                          <Trash2 className="size-4 text-destructive" />
-                        </Button>
+                                remove.mutate(row.id);
+                            }}
+                          >
+                            <Trash2 className="size-4 text-destructive" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   )}
@@ -614,7 +624,8 @@ function ProductionPage() {
               <div>
                 <h3 className="text-sm font-semibold">Sub-products</h3>
                 <p className="text-xs text-muted-foreground">
-                  Link an existing stock product, then type any batch-specific name and weight.
+                  Link an existing stock product, then enter its batch-specific name and weight per
+                  unit. Total weight updates automatically when quantity changes or you scan again.
                   Saving reduces linked stock.
                 </p>
               </div>
@@ -734,7 +745,7 @@ function ProductionPage() {
                     />
                   </label>
                   <label className="grid gap-1 text-xs font-medium">
-                    Weight
+                    Weight per unit
                     <Input
                       aria-label={`Sub-product weight ${index + 1}`}
                       type="number"
@@ -749,6 +760,13 @@ function ProductionPage() {
                         )
                       }
                     />
+                    <span className="text-xs font-normal text-muted-foreground">
+                      Total:{" "}
+                      <span className="num font-medium text-foreground">
+                        {qty(totalSubProductWeight(subProduct.qty, subProduct.weight))}{" "}
+                        {subProduct.weight_unit}
+                      </span>
+                    </span>
                   </label>
                   <label className="grid gap-1 text-xs font-medium">
                     Weight unit

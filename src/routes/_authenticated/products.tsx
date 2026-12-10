@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, n, s, type CrudConfig } from "@/components/crud-page";
-import { ProductScanDetails } from "@/components/product-scan-details";
+import { ProductStockDetails } from "@/components/product-stock-details";
 import { Badge } from "@/components/ui/badge";
 import { money, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
@@ -44,7 +44,7 @@ const config: CrudConfig = {
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
     { label: "Unit", render: (r) => r.unit ?? "—" },
     { label: "Packaging qty", num: true, render: (r) => qty(r.qty) },
-    { label: "Current stock", num: true, render: (r) => qty(r.current_qty) },
+    { label: "Current stock", num: true, details: true, render: (r) => qty(r.current_qty) },
     { label: "Price", num: true, render: (r) => money(r.price) },
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
@@ -87,24 +87,7 @@ const config: CrudConfig = {
     { name: "status", label: "Active", type: "switch" },
     { name: "description", label: "Description", type: "textarea" },
   ],
-  details: (r) => (
-    <ProductScanDetails
-      product={{
-        name: r.name,
-        barcode: r.barcode,
-        price: r.price,
-        unit: r.unit,
-        type: r.type,
-        hsn_code: r.hsn_code,
-        gst_rate: r.gst_rate,
-        current_qty: r.current_qty,
-        packaging_qty: r.qty,
-        status: r.status,
-        created_at: r.created_at,
-        description: r.description,
-      }}
-    />
-  ),
+  details: (r) => <ProductStockDetails product={r} />,
   toRow: (v) => ({
     name: v.name,
     type: v.type,

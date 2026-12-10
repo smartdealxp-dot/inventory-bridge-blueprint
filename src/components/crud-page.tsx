@@ -93,6 +93,7 @@ export type CrudConfig = {
   searchText: (row: Row) => string;
   lookups?: { key: string; load: () => Promise<any> };
   invalidate?: string[];
+  adminOnlyDelete?: boolean;
   exportRow?: (row: Row) => Row;
   extraFilter?: (row: Row, q: Values) => boolean;
   afterSave?: (id: number, wasUpdate: boolean) => Promise<void>;
@@ -117,6 +118,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   const qc = useQueryClient();
   const me = useMe();
   const canManage = !!me.data?.canManage;
+  const canDelete = config.adminOnlyDelete ? !!me.data?.isAdmin : canManage;
   const list = useTable(config.table, config.source.list);
   const lk = useQuery({
     queryKey: ["lookups", config.lookups?.key ?? "none"],
@@ -423,14 +425,16 @@ export function CrudPage({ config }: { config: CrudConfig }) {
                         >
                           <Pencil className="size-4" />
                         </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Delete"
-                          onClick={() => setToDelete(r)}
-                        >
-                          <Trash2 className="size-4 text-destructive" />
-                        </Button>
+                        {canDelete && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label="Delete"
+                            onClick={() => setToDelete(r)}
+                          >
+                            <Trash2 className="size-4 text-destructive" />
+                          </Button>
+                        )}
                       </td>
                     )}
                   </tr>
