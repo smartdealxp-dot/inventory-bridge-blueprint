@@ -89,13 +89,22 @@ function WarehousePage() {
 
   const recent = useQuery({
     queryKey: ["stock", "warehouse-movements"],
-    queryFn: () =>
-      rowsOf(
-        "stock_movements",
-        "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty,created_at)",
-        (q) =>
-          q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
-      ),
+    queryFn: async () => {
+      const [movements, stock] = await Promise.all([
+        rowsOf(
+          "stock_movements",
+          "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty,created_at)",
+          (q) =>
+            q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
+        ),
+        rowsOf("product_stock", "product_id,current_qty"),
+      ]);
+      const currentQty = new Map(stock.map((item) => [item.product_id, Number(item.current_qty)]));
+      return movements.map((movement) => ({
+        ...movement,
+        current_balance: currentQty.get(movement.product_id) ?? 0,
+      }));
+    },
   });
 
   const productOptions = useMemo(
@@ -402,6 +411,7 @@ function WarehousePage() {
                 <th className="px-3 py-2 font-medium">Product</th>
                 <th className="px-3 py-2 font-medium">Barcode</th>
                 <th className="px-3 py-2 text-right font-medium">Quantity</th>
+                <th className="px-3 py-2 text-right font-medium">Current balance</th>
                 <th className="px-3 py-2 font-medium">Reference</th>
                 <th className="w-16" />
               </tr>
@@ -409,21 +419,21 @@ function WarehousePage() {
             <tbody>
               {recent.isLoading && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">
                     Loading…
                   </td>
                 </tr>
               )}
               {recent.error && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-destructive">
+                  <td colSpan={9} className="px-3 py-8 text-center text-destructive">
                     {(recent.error as Error).message}
                   </td>
                 </tr>
               )}
               {!recent.isLoading && !filteredRecent.length && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">
                     No warehouse records yet.
                   </td>
                 </tr>
@@ -469,6 +479,9 @@ function WarehousePage() {
                     >
                       {change > 0 ? "+" : ""}
                       {qty(change)} {m.product?.unit ?? ""}
+                    </td>
+                    <td className="num px-3 py-2 text-right font-medium">
+                      {qty(m.current_balance)} {m.product?.unit ?? ""}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{meta?.note || "—"}</td>
                     <td className="px-2 py-1 text-right">

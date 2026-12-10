@@ -195,6 +195,7 @@ async function load(): Promise<Report[]> {
       barcode: m.product?.barcode,
       quantity: Math.abs(change),
       direction_qty: change,
+      balance: currentQty.get(m.product_id) ?? 0,
       unit: m.product?.unit,
       reference: meta?.note || "",
     };
@@ -406,6 +407,7 @@ async function load(): Promise<Report[]> {
           barcode: 0,
           quantity: 0,
           direction_qty: 0,
+          balance: 0,
           unit: 0,
           reference: 0,
         },
