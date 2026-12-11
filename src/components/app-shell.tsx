@@ -124,7 +124,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await qc.cancelQueries();
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     qc.clear();
     navigate({ to: "/auth", replace: true });
   }
@@ -205,7 +209,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between border-b bg-sidebar px-4 py-3 text-sidebar-foreground md:hidden">
           <span className="font-bold text-sidebar-accent-foreground">STOCKLINE</span>
-          <MobileNav roles={roles} />
+          <div className="flex items-center gap-2">
+            <MobileNav roles={roles} />
+            <button
+              onClick={signOut}
+              className="flex items-center gap-1 rounded bg-sidebar-accent px-2 py-1 text-sm text-sidebar-accent-foreground"
+            >
+              <LogOut className="size-4" /> Sign out
+            </button>
+          </div>
         </div>
         <main className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
           {!online && (

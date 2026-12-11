@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/users")({
 
 async function load() {
   const [profiles, roles] = await Promise.all([
-    rowsOf("profiles", "*", (q) => q.order("created_at")),
+    rowsOf("profiles", "*", (q) => q.order("created_at", { ascending: false })),
     rowsOf("user_roles"),
   ]);
   return profiles.map((p) => ({
@@ -57,11 +57,11 @@ function Users() {
   });
   const create = useMutation({
     mutationFn: () => createManagedUser({ data: values }),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      await qc.invalidateQueries({ queryKey: ["users"] });
       toast.success(`Account created for ${user.email}`);
       setOpen(false);
       setValues({ name: "", email: "", mobile: "", password: "", role: "user" });
-      qc.invalidateQueries({ queryKey: ["users"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
