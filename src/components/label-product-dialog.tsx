@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { must } from "@/lib/db";
+import { insertAndReturn } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +33,7 @@ export function LabelProductDialog({
     barcode: initialBarcode,
     qty: 0,
     unit: "KG",
+    quantity_unit: "Nos",
   });
   const qc = useQueryClient();
   const fields: Field[] = [
@@ -47,6 +47,13 @@ export function LabelProductDialog({
         { value: "purchase", label: "Raw material" },
         { value: "sales", label: "Finished good" },
       ],
+    },
+    {
+      name: "quantity_unit",
+      label: "Count unit",
+      type: "select",
+      required: true,
+      options: [{ value: "Nos", label: "Nos" }],
     },
     { name: "qty", label: "Weight per unit", type: "number", min: 0 },
     {
@@ -71,22 +78,18 @@ export function LabelProductDialog({
       if (values.qty !== "" && values.qty != null && Number(values.qty) < 0)
         throw new Error("Weight per unit cannot be negative.");
       if (!values.unit) throw new Error("Choose a weight unit.");
-      const product = must(
-        await supabase
-          .from("products")
-          .insert({
-            name: String(values.name).trim(),
-            type: values.type,
-            unit: values.unit || null,
-            price: Number(values.price),
-            barcode: String(values.barcode ?? "").trim() || null,
-            hsn_code: values.hsn_code || null,
-            status: true,
-            qty: Number(values.qty ?? 0),
-          })
-          .select("*")
-          .single(),
-      );
+      if (!values.quantity_unit) throw new Error("Choose a count unit.");
+      const product = await insertAndReturn("products", {
+        name: String(values.name).trim(),
+        type: values.type,
+        quantity_unit: values.quantity_unit,
+        unit: values.unit || null,
+        price: Number(values.price),
+        barcode: String(values.barcode ?? "").trim() || null,
+        hsn_code: values.hsn_code || null,
+        status: true,
+        qty: Number(values.qty ?? 0),
+      });
       if (!product) throw new Error("Product could not be created.");
       return product;
     },
@@ -115,6 +118,7 @@ export function LabelProductDialog({
               barcode: initialBarcode,
               qty: 0,
               unit: "KG",
+              quantity_unit: "Nos",
             });
             setOpen(true);
           }}

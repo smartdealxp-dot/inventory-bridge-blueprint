@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, n, s, type CrudConfig } from "@/components/crud-page";
 import { ProductStockDetails } from "@/components/product-stock-details";
 import { Badge } from "@/components/ui/badge";
-import { money, packWeightLabel, qty } from "@/lib/stock";
+import { money, packWeightLabel, qty, quantityLabel } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource } from "@/lib/db";
 import { GST_RATES } from "@/lib/states";
@@ -44,18 +44,19 @@ const config: CrudConfig = {
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
     { label: "Weight per unit", num: true, render: (r) => qty(r.qty) },
     { label: "Weight unit", render: (r) => r.unit ?? "—" },
+    { label: "Count unit", render: (r) => r.quantity_unit ?? "Nos" },
     {
       label: "Current stock",
       num: true,
       details: true,
       render: (r) =>
-        `${qty(r.current_qty)} units${packWeightLabel(r.current_qty, r.qty, r.unit) ? ` · ${packWeightLabel(r.current_qty, r.qty, r.unit)}` : ""}`,
+        `${quantityLabel(r.current_qty, r.quantity_unit)}${packWeightLabel(r.current_qty, r.qty, r.unit) ? ` · ${packWeightLabel(r.current_qty, r.qty, r.unit)}` : ""}`,
     },
     { label: "Price", num: true, render: (r) => money(r.price) },
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
   ],
-  defaults: { type: "purchase", status: true, gst_rate: "0", unit: "KG" },
+  defaults: { type: "purchase", status: true, gst_rate: "0", unit: "KG", quantity_unit: "Nos" },
   toForm: (r) => ({ ...r, gst_rate: String(Number(r.gst_rate ?? 0)) }),
   fields: (_lk, editing) => [
     { name: "name", label: "Name", type: "text", required: true },
@@ -68,6 +69,13 @@ const config: CrudConfig = {
         { value: "purchase", label: "Raw material (purchased)" },
         { value: "sales", label: "Finished good (sold)" },
       ],
+    },
+    {
+      name: "quantity_unit",
+      label: "Count unit",
+      type: "select",
+      required: true,
+      options: [{ value: "Nos", label: "Nos" }],
     },
     {
       name: "qty",
@@ -106,6 +114,7 @@ const config: CrudConfig = {
   toRow: (v) => ({
     name: v.name,
     type: v.type,
+    quantity_unit: s(v.quantity_unit) || "Nos",
     unit: s(v.unit),
     price: n(v.price) ?? 0,
     qty: n(v.qty) ?? 0,
@@ -123,6 +132,7 @@ const config: CrudConfig = {
     hsn: r.hsn_code,
     gst_rate: r.gst_rate,
     unit: r.unit,
+    quantity_unit: r.quantity_unit ?? "Nos",
     weight_per_unit: r.qty,
     price: r.price,
     status: r.status,

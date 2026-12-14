@@ -5,7 +5,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Search, Undo2, Warehouse } from "luci
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/app-shell";
 import { ScanBox } from "@/components/scan-box";
-import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
+import { ProductScanDetails } from "@/components/product-scan-details";
 import { ProductStockDetails, type StockDetailsProduct } from "@/components/product-stock-details";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +21,7 @@ import {
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { packWeightLabel, qty } from "@/lib/stock";
+import { packWeightLabel, qty, quantityLabel } from "@/lib/stock";
 import {
   DEFAULT_WAREHOUSE_NAME,
   formatWarehouseNote,
@@ -44,6 +44,7 @@ type Found = {
   id: number;
   name: string;
   unit: string | null;
+  quantity_unit: string;
   barcode: string;
   current_qty: number;
   qty: number | null;
@@ -78,7 +79,7 @@ function WarehousePage() {
       const [list, stock] = await Promise.all([
         rowsOf(
           "products",
-          "id,name,barcode,unit,price,type,hsn_code,gst_rate,description,status,qty",
+          "id,name,barcode,unit,quantity_unit,price,type,hsn_code,gst_rate,description,status,qty",
           (q) => q.eq("status", true).order("name"),
         ),
         rowsOf("product_stock", "product_id,current_qty"),
@@ -94,7 +95,7 @@ function WarehousePage() {
       const [movements, stock] = await Promise.all([
         rowsOf(
           "stock_movements",
-          "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty,created_at)",
+          "*, product:products(id,name,unit,quantity_unit,barcode,price,type,hsn_code,gst_rate,description,qty,created_at)",
           (q) =>
             q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }).limit(50),
         ),
@@ -113,7 +114,7 @@ function WarehousePage() {
     [products.data],
   );
   const selectedProduct = (products.data ?? []).find((p) => String(p.id) === productId) as
-    (ProductScanInfo & { id: number; current_qty: number | string | null }) | undefined;
+    Found | undefined;
   const warehouseNames = useMemo(
     () =>
       [
@@ -143,11 +144,12 @@ function WarehousePage() {
         ) as Found[];
         product = found?.[0] ?? null;
         if (product) {
-          const descriptions = await rowsOf("products", "description,qty", (q) =>
+          const descriptions = await rowsOf("products", "description,qty,quantity_unit", (q) =>
             q.eq("id", product!.id).limit(1),
           );
           product.description = descriptions[0]?.description ?? null;
           product.qty = descriptions[0]?.qty ?? null;
+          product.quantity_unit = descriptions[0]?.quantity_unit ?? "Nos";
         }
       }
       if (!product) {
@@ -183,7 +185,7 @@ function WarehousePage() {
     onSuccess: (r) => {
       setLast(r);
       toast.success(
-        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} units${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit) ? ` (${r.change > 0 ? "+" : "−"}${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit)})` : ""} in ${warehouse.trim() || DEFAULT_WAREHOUSE_NAME}`,
+        `${r.product.name}: ${r.change > 0 ? "+" : ""}${quantityLabel(r.change, r.product.quantity_unit)}${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit) ? ` (${r.change > 0 ? "+" : "−"}${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit)})` : ""} in ${warehouse.trim() || DEFAULT_WAREHOUSE_NAME}`,
       );
       refresh();
     },
@@ -347,6 +349,7 @@ function WarehousePage() {
                       barcode: selectedProduct.barcode ?? null,
                       price: selectedProduct.price ?? null,
                       unit: selectedProduct.unit ?? null,
+                      quantity_unit: selectedProduct.quantity_unit ?? "Nos",
                       type: selectedProduct.type ?? null,
                       hsn_code: selectedProduct.hsn_code ?? null,
                       gst_rate: selectedProduct.gst_rate ?? null,
@@ -371,16 +374,14 @@ function WarehousePage() {
                     ...last.product,
                     current_qty: last.after,
                     weight_per_unit: last.product.qty,
+                    quantity_unit: last.product.quantity_unit,
                   }}
                 />
                 <div
                   className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
                 >
                   {last.change > 0 ? "+" : ""}
-                  {qty(last.change)}
-                  {packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)
-                    ? ` · ${packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)}`
-                    : ""}
+                  {quantityLabel(last.change, last.product.quantity_unit)}
                   {packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)
                     ? ` · ${packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)}`
                     : ""}
@@ -475,6 +476,7 @@ function WarehousePage() {
                               id: m.product.id,
                               name: m.product.name,
                               unit: m.product.unit,
+                              quantity_unit: m.product.quantity_unit,
                               barcode: m.product.barcode,
                               type: m.product.type,
                               qty: m.product.qty,
@@ -493,13 +495,13 @@ function WarehousePage() {
                       className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}
                     >
                       {change > 0 ? "+" : ""}
-                      {qty(change)} units
+                      {quantityLabel(change, m.product?.quantity_unit)}
                       {packWeightLabel(Math.abs(change), m.product?.qty, m.product?.unit)
                         ? ` · ${change > 0 ? "+" : "−"}${packWeightLabel(Math.abs(change), m.product?.qty, m.product?.unit)}`
                         : ""}
                     </td>
                     <td className="num px-3 py-2 text-right font-medium">
-                      {qty(m.current_balance)} units
+                      {quantityLabel(m.current_balance, m.product?.quantity_unit)}
                       {packWeightLabel(m.current_balance, m.product?.qty, m.product?.unit)
                         ? ` · ${packWeightLabel(m.current_balance, m.product?.qty, m.product?.unit)}`
                         : ""}

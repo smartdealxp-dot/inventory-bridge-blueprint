@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { amountInWords, calcLine, calcTotals, financialYear, invoiceNumber, taxModeFor } from "@/lib/billing";
+import {
+  amountInWords,
+  calcLine,
+  calcTotals,
+  financialYear,
+  invoiceNumber,
+  taxModeFor,
+} from "@/lib/billing";
 import { cleanScan, scanChange } from "@/lib/barcode";
 
 describe("billing rules", () => {
   it("same state GST bill splits tax into CGST and SGST", () => {
     const l = calcLine({ qty: 2, rate: 500, discount_pct: 10, gst_rate: 18 }, "intra");
-    expect(l).toMatchObject({ gross: 1000, discount: 100, taxable: 900, cgst: 81, sgst: 81, igst: 0, amount: 1062 });
+    expect(l).toMatchObject({
+      gross: 1000,
+      discount: 100,
+      taxable: 900,
+      cgst: 81,
+      sgst: 81,
+      igst: 0,
+      amount: 1062,
+    });
   });
   it("other state GST bill charges IGST", () => {
     const l = calcLine({ qty: 1, rate: 1000, gst_rate: 12 }, "inter");
@@ -47,11 +62,26 @@ describe("barcode scans", () => {
 import { addProductLine, blankLine } from "@/lib/invoice-lines";
 
 describe("invoice items from barcode", () => {
-  const p = { id: 7, name: "Soap", price: 40, gst_rate: 18, barcode: "P00000007", unit: "pcs" };
+  const p = {
+    id: 7,
+    name: "Soap",
+    price: 40,
+    gst_rate: 18,
+    barcode: "P00000007",
+    unit: "KG",
+    quantity_unit: "Nos",
+  };
   it("scanning a product adds it with its price and GST rate", () => {
     const lines = addProductLine([blankLine()], p);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ product_id: 7, description: "Soap", rate: "40", gst_rate: "18", qty: "1" });
+    expect(lines[0]).toMatchObject({
+      product_id: 7,
+      description: "Soap",
+      rate: "40",
+      gst_rate: "18",
+      qty: "1",
+      unit: "Nos",
+    });
   });
   it("scanning the same product again adds 1 to its quantity", () => {
     const lines = addProductLine(addProductLine([], p), p);

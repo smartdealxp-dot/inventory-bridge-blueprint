@@ -12,7 +12,13 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf, rpc } from "@/lib/db";
 import { companyQuery } from "@/lib/company";
@@ -25,7 +31,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { syncTallyRecord } from "@/lib/tally-sync";
 
 export const Route = createFileRoute("/_authenticated/invoices/new")({
-  head: () => pageHead("New invoice", "Create a GST or non-GST bill with party and billing details."),
+  head: () =>
+    pageHead("New invoice", "Create a GST or non-GST bill with party and billing details."),
   component: NewInvoicePage,
 });
 
@@ -68,14 +75,21 @@ function NewInvoicePage() {
     queryKey: ["products", "invoice"],
     queryFn: async () => {
       const [p, s] = await Promise.all([
-        rowsOf("products", "id,name,unit,price,barcode,hsn_code,gst_rate,status", (q) => q.order("name")),
+        rowsOf(
+          "products",
+          "id,name,unit,quantity_unit,price,barcode,hsn_code,gst_rate,status",
+          (q) => q.order("name"),
+        ),
         rowsOf("product_stock", "product_id,current_qty"),
       ]);
       const stock = new Map(s.map((x) => [x.product_id, Number(x.current_qty)]));
       return p.map((x) => ({ ...x, current_qty: stock.get(x.id) ?? 0 })) as Product[];
     },
   });
-  const stockOf = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p.current_qty])), [products.data]);
+  const stockOf = useMemo(
+    () => new Map((products.data ?? []).map((p) => [p.id, p.current_qty])),
+    [products.data],
+  );
 
   const [type, setType] = useState<InvoiceType>("gst");
   const [date, setDate] = useState(today());
@@ -90,7 +104,8 @@ function NewInvoicePage() {
   const mode = taxModeFor(type, sellerState, party.place_of_supply || party.party_state);
   const totals = calcTotals(lines, mode);
   const setP = (patch: Partial<Party>) => setParty((x) => ({ ...x, ...patch }));
-  const setLine = (k: string, patch: Partial<InvoiceLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
+  const setLine = (k: string, patch: Partial<InvoiceLine>) =>
+    setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
 
   function pickCustomer(id: string) {
     if (id === "new") return setParty(EMPTY_PARTY);
@@ -116,7 +131,9 @@ function NewInvoicePage() {
 
   async function onScan(code: string) {
     try {
-      const found = must(await supabase.rpc("find_product_by_barcode", { _code: code })) as Product[];
+      const found = must(
+        await supabase.rpc("find_product_by_barcode", { _code: code }),
+      ) as Product[];
       if (!found?.[0]) throw new Error(`No product has barcode ${code}`);
       addProduct(found[0]);
     } catch (e) {
@@ -181,7 +198,9 @@ function NewInvoicePage() {
     },
     onSuccess: (id) => {
       toast.success("Invoice saved");
-      ["invoices", "stock", "products", "customers", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ["invoices", "stock", "products", "customers", "dashboard"].forEach((k) =>
+        qc.invalidateQueries({ queryKey: [k] }),
+      );
       void syncTallyRecord("invoice", id).catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "Unknown Tally sync error.";
         toast.error(`Invoice saved, but Tally sync failed: ${message}`);
@@ -192,7 +211,11 @@ function NewInvoicePage() {
   });
 
   if (me.data && !me.data.canManage) {
-    return <Panel className="p-8 text-center text-sm text-muted-foreground">Only admins and store managers can create invoices.</Panel>;
+    return (
+      <Panel className="p-8 text-center text-sm text-muted-foreground">
+        Only admins and store managers can create invoices.
+      </Panel>
+    );
   }
 
   const productOptions = (products.data ?? []).filter((p) => p.status !== false);
@@ -222,7 +245,10 @@ function NewInvoicePage() {
       {company.isSuccess && !company.data?.name && (
         <Panel className="mb-4 border-warning/50 bg-warning/10 p-3 text-sm">
           Your business name, GSTIN and state are not filled yet.{" "}
-          <Link to="/business" className="font-semibold underline">Add business details</Link> so they print on the invoice.
+          <Link to="/business" className="font-semibold underline">
+            Add business details
+          </Link>{" "}
+          so they print on the invoice.
         </Panel>
       )}
 
@@ -231,26 +257,44 @@ function NewInvoicePage() {
           <Panel className="grid gap-4 p-4 sm:grid-cols-3">
             <div className="grid gap-1.5">
               <Label>Bill type</Label>
-              <ToggleGroup type="single" variant="outline" value={type} onValueChange={(v) => v && setType(v as InvoiceType)} className="justify-start">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={type}
+                onValueChange={(v) => v && setType(v as InvoiceType)}
+                className="justify-start"
+              >
                 <ToggleGroupItem value="gst">GST</ToggleGroupItem>
                 <ToggleGroupItem value="non_gst">Non-GST</ToggleGroupItem>
               </ToggleGroup>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="date">Invoice date</Label>
-              <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+              <Input
+                id="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
             </div>
             <div className="grid gap-1.5">
               <Label>Tax</Label>
               <div className="flex h-9 items-center rounded-md border bg-muted/50 px-3 text-sm">
-                {mode === "none" ? "No GST" : mode === "inter" ? "IGST (other state)" : "CGST + SGST (same state)"}
+                {mode === "none"
+                  ? "No GST"
+                  : mode === "inter"
+                    ? "IGST (other state)"
+                    : "CGST + SGST (same state)"}
               </div>
             </div>
           </Panel>
 
           <Panel className="p-4">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Party / billing details</h2>
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                Party / billing details
+              </h2>
               <div className="w-full max-w-xs">
                 <Select value={party.customer_id || "new"} onValueChange={pickCustomer}>
                   <SelectTrigger aria-label="Choose party">
@@ -259,7 +303,9 @@ function NewInvoicePage() {
                   <SelectContent>
                     <SelectItem value="new">+ New party</SelectItem>
                     {(customers.data ?? []).map((c) => (
-                      <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -267,39 +313,83 @@ function NewInvoicePage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Party name" id="pname">
-                <Input id="pname" required value={party.party_name} onChange={(e) => setP({ party_name: e.target.value })} />
+                <Input
+                  id="pname"
+                  required
+                  value={party.party_name}
+                  onChange={(e) => setP({ party_name: e.target.value })}
+                />
               </Field>
               <Field label="GSTIN" id="pgstin">
-                <Input id="pgstin" className="num uppercase" maxLength={15} value={party.party_gstin} onChange={(e) => setP({ party_gstin: e.target.value })} />
+                <Input
+                  id="pgstin"
+                  className="num uppercase"
+                  maxLength={15}
+                  value={party.party_gstin}
+                  onChange={(e) => setP({ party_gstin: e.target.value })}
+                />
               </Field>
               <Field label="Phone" id="pphone">
-                <Input id="pphone" value={party.party_contact} onChange={(e) => setP({ party_contact: e.target.value })} />
+                <Input
+                  id="pphone"
+                  value={party.party_contact}
+                  onChange={(e) => setP({ party_contact: e.target.value })}
+                />
               </Field>
               <Field label="Email" id="pemail">
-                <Input id="pemail" type="email" value={party.party_email} onChange={(e) => setP({ party_email: e.target.value })} />
+                <Input
+                  id="pemail"
+                  type="email"
+                  value={party.party_email}
+                  onChange={(e) => setP({ party_email: e.target.value })}
+                />
               </Field>
               <Field label="Party state" id="pstate">
-                <StateSelect value={party.party_state} onChange={(v) => setP({ party_state: v, place_of_supply: v })} />
+                <StateSelect
+                  value={party.party_state}
+                  onChange={(v) => setP({ party_state: v, place_of_supply: v })}
+                />
               </Field>
               <Field label="Place of supply" id="pos">
-                <StateSelect value={party.place_of_supply} onChange={(v) => setP({ place_of_supply: v })} />
+                <StateSelect
+                  value={party.place_of_supply}
+                  onChange={(v) => setP({ place_of_supply: v })}
+                />
               </Field>
               <Field label="Billing address" id="paddr" wide>
-                <Textarea id="paddr" rows={2} value={party.party_address} onChange={(e) => setP({ party_address: e.target.value })} />
+                <Textarea
+                  id="paddr"
+                  rows={2}
+                  value={party.party_address}
+                  onChange={(e) => setP({ party_address: e.target.value })}
+                />
               </Field>
               <div className="flex items-center gap-2 sm:col-span-2">
                 <Checkbox id="same" checked={sameShip} onCheckedChange={(c) => setSameShip(!!c)} />
-                <Label htmlFor="same" className="font-normal">Shipping address same as billing</Label>
+                <Label htmlFor="same" className="font-normal">
+                  Shipping address same as billing
+                </Label>
               </div>
               {!sameShip && (
                 <Field label="Shipping address" id="pship" wide>
-                  <Textarea id="pship" rows={2} value={party.shipping_address} onChange={(e) => setP({ shipping_address: e.target.value })} />
+                  <Textarea
+                    id="pship"
+                    rows={2}
+                    value={party.shipping_address}
+                    onChange={(e) => setP({ shipping_address: e.target.value })}
+                  />
                 </Field>
               )}
               {!party.customer_id && (
                 <div className="flex items-center gap-2 sm:col-span-2">
-                  <Checkbox id="saveparty" checked={saveParty} onCheckedChange={(c) => setSaveParty(!!c)} />
-                  <Label htmlFor="saveparty" className="font-normal">Save this party to Customers for next time</Label>
+                  <Checkbox
+                    id="saveparty"
+                    checked={saveParty}
+                    onCheckedChange={(c) => setSaveParty(!!c)}
+                  />
+                  <Label htmlFor="saveparty" className="font-normal">
+                    Save this party to Customers for next time
+                  </Label>
                 </div>
               )}
             </div>
@@ -309,7 +399,11 @@ function NewInvoicePage() {
             <div className="grid gap-3 border-b p-4 md:grid-cols-[minmax(0,1fr)_260px]">
               <div className="grid gap-1.5">
                 <Label>Scan to add item</Label>
-                <ScanBox onScan={onScan} autoFocus={false} placeholder="Scan barcode or type it, then Enter" />
+                <ScanBox
+                  onScan={onScan}
+                  autoFocus={false}
+                  placeholder="Scan barcode or type it, then Enter"
+                />
               </div>
               <div className="grid gap-1.5">
                 <Label>Or pick a product</Label>
@@ -365,42 +459,93 @@ function NewInvoicePage() {
                             onChange={(e) => setLine(l.key, { description: e.target.value })}
                           />
                           {stock != null && (
-                            <div className={`mt-0.5 text-xs ${short ? "text-destructive" : "text-muted-foreground"}`}>
+                            <div
+                              className={`mt-0.5 text-xs ${short ? "text-destructive" : "text-muted-foreground"}`}
+                            >
                               {l.barcode && <span className="num">{l.barcode} · </span>}
                               {qty(stock)} in stock{short ? " — not enough" : ""}
                             </div>
                           )}
                         </td>
                         <td className="px-2 py-1.5">
-                          <Input aria-label="HSN" className="num" value={l.hsn_code} onChange={(e) => setLine(l.key, { hsn_code: e.target.value })} />
+                          <Input
+                            aria-label="HSN"
+                            className="num"
+                            value={l.hsn_code}
+                            onChange={(e) => setLine(l.key, { hsn_code: e.target.value })}
+                          />
                         </td>
                         <td className="px-2 py-1.5">
-                          <Input aria-label="Quantity" type="number" min="0" step="any" className="num text-right" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} />
+                          <Input
+                            aria-label="Quantity"
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="num text-right"
+                            value={l.qty}
+                            onChange={(e) => setLine(l.key, { qty: e.target.value })}
+                          />
                         </td>
                         <td className="px-2 py-1.5">
-                          <Input aria-label="Unit" value={l.unit} onChange={(e) => setLine(l.key, { unit: e.target.value })} />
+                          <Input aria-label="Count unit" value={l.unit} readOnly />
                         </td>
                         <td className="px-2 py-1.5">
-                          <Input aria-label="Rate" type="number" min="0" step="any" className="num text-right" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value })} />
+                          <Input
+                            aria-label="Rate"
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="num text-right"
+                            value={l.rate}
+                            onChange={(e) => setLine(l.key, { rate: e.target.value })}
+                          />
                         </td>
                         <td className="px-2 py-1.5">
-                          <Input aria-label="Discount percent" type="number" min="0" max="100" step="any" className="num text-right" value={l.discount_pct} onChange={(e) => setLine(l.key, { discount_pct: e.target.value })} />
+                          <Input
+                            aria-label="Discount percent"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="any"
+                            className="num text-right"
+                            value={l.discount_pct}
+                            onChange={(e) => setLine(l.key, { discount_pct: e.target.value })}
+                          />
                         </td>
                         {type === "gst" && (
                           <td className="px-2 py-1.5">
-                            <Select value={String(Number(l.gst_rate) || 0)} onValueChange={(v) => setLine(l.key, { gst_rate: v })}>
-                              <SelectTrigger aria-label="GST rate"><SelectValue /></SelectTrigger>
+                            <Select
+                              value={String(Number(l.gst_rate) || 0)}
+                              onValueChange={(v) => setLine(l.key, { gst_rate: v })}
+                            >
+                              <SelectTrigger aria-label="GST rate">
+                                <SelectValue />
+                              </SelectTrigger>
                               <SelectContent>
                                 {GST_RATES.map((g) => (
-                                  <SelectItem key={g} value={String(g)}>{g}%</SelectItem>
+                                  <SelectItem key={g} value={String(g)}>
+                                    {g}%
+                                  </SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
                           </td>
                         )}
-                        <td className="num px-2 py-2 text-right font-semibold">{money(c.amount)}</td>
+                        <td className="num px-2 py-2 text-right font-semibold">
+                          {money(c.amount)}
+                        </td>
                         <td className="px-1 py-1.5">
-                          <Button type="button" size="icon" variant="ghost" aria-label="Remove item" onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blankLine()]))}>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label="Remove item"
+                            onClick={() =>
+                              setLines((ls) =>
+                                ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blankLine()],
+                              )
+                            }
+                          >
                             <Trash2 className="size-4" />
                           </Button>
                         </td>
@@ -411,7 +556,12 @@ function NewInvoicePage() {
               </table>
             </div>
             <div className="border-t p-3">
-              <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLines((ls) => [...ls, blankLine()])}
+              >
                 <Plus className="size-4" /> Add line
               </Button>
             </div>
@@ -420,7 +570,9 @@ function NewInvoicePage() {
 
         <div className="space-y-4">
           <Panel className="p-4 lg:sticky lg:top-4">
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Bill total</h2>
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              Bill total
+            </h2>
             <dl className="space-y-1.5 text-sm">
               <Row label="Subtotal" value={totals.subtotal} />
               {totals.discount > 0 && <Row label="Discount" value={-totals.discount} />}
@@ -440,14 +592,27 @@ function NewInvoicePage() {
             </dl>
             <p className="mt-2 text-xs text-muted-foreground">{amountInWords(totals.grand)}</p>
             <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3">
-              <Label htmlFor="reduce" className="font-normal">Reduce stock for these items</Label>
+              <Label htmlFor="reduce" className="font-normal">
+                Reduce stock for these items
+              </Label>
               <Switch id="reduce" checked={reduceStock} onCheckedChange={setReduceStock} />
             </div>
             <div className="mt-3 grid gap-1.5">
               <Label htmlFor="notes">Notes on invoice</Label>
-              <Textarea id="notes" rows={2} placeholder="e.g. Vehicle no., PO ref., delivery terms" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <Textarea
+                id="notes"
+                rows={2}
+                placeholder="e.g. Vehicle no., PO ref., delivery terms"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
             </div>
-            <Button type="submit" variant="accent" className="mt-4 w-full" disabled={save.isPending}>
+            <Button
+              type="submit"
+              variant="accent"
+              className="mt-4 w-full"
+              disabled={save.isPending}
+            >
               {save.isPending ? "Saving…" : "Save invoice"}
             </Button>
           </Panel>
@@ -457,7 +622,17 @@ function NewInvoicePage() {
   );
 }
 
-function Field({ label, id, wide, children }: { label: string; id: string; wide?: boolean; children: React.ReactNode }) {
+function Field({
+  label,
+  id,
+  wide,
+  children,
+}: {
+  label: string;
+  id: string;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div className={`grid gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
       <Label htmlFor={id}>{label}</Label>
@@ -474,7 +649,9 @@ function StateSelect({ value, onChange }: { value: string; onChange: (v: string)
       </SelectTrigger>
       <SelectContent>
         {INDIAN_STATES.map((s) => (
-          <SelectItem key={s} value={s}>{s}</SelectItem>
+          <SelectItem key={s} value={s}>
+            {s}
+          </SelectItem>
         ))}
       </SelectContent>
     </Select>

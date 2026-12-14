@@ -31,7 +31,7 @@ import { useMe } from "@/hooks/use-me";
 import { supabase } from "@/integrations/supabase/client";
 import { must, rowsOf, rpc, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadCsv, packWeightLabel, qty } from "@/lib/stock";
+import { downloadCsv, packWeightLabel, qty, quantityLabel } from "@/lib/stock";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 import {
   addScannedSubProduct,
@@ -53,7 +53,7 @@ async function loadProductions() {
   const [rows, stock] = await Promise.all([
     rowsOf(
       "productions",
-      "*, product:products(name,qty,unit), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, created_at, stock_product:products(name))",
+      "*, product:products(name,qty,unit,quantity_unit), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit,quantity_unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, created_at, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("production_stock", "production_id, available_qty, sold_qty"),
@@ -66,13 +66,15 @@ type ProductionRow = Awaited<ReturnType<typeof loadProductions>>[number];
 
 async function loadLookups() {
   const [products, customers, lots, raw, stockProducts, stock] = await Promise.all([
-    rowsOf("products", "id,name,unit,barcode", (q) =>
+    rowsOf("products", "id,name,unit,quantity_unit,barcode", (q) =>
       q.eq("type", "sales").eq("status", true).order("name"),
     ),
     rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
-    rowsOf("products", "id,name,barcode,qty,unit", (q) => q.eq("type", "purchase")),
-    rowsOf("products", "id,name,barcode,unit", (q) => q.eq("status", true).order("name")),
+    rowsOf("products", "id,name,barcode,qty,unit,quantity_unit", (q) => q.eq("type", "purchase")),
+    rowsOf("products", "id,name,barcode,unit,quantity_unit", (q) =>
+      q.eq("status", true).order("name"),
+    ),
     rowsOf("product_stock", "product_id,current_qty"),
   ]);
   const rawProducts = new Map(raw.map((product) => [product.id, product]));
@@ -82,7 +84,7 @@ async function loadLookups() {
     customers: toOptions(customers, (r) => r.name),
     lots: lots.map((lot) => ({
       value: String(lot.purchase_id),
-      label: `${rawProducts.get(lot.product_id)?.name} · lot ${lot.batch_no ?? "—"} (${qty(lot.available_qty)} units${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit) ? ` · ${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit)}` : ""} left)`,
+      label: `${rawProducts.get(lot.product_id)?.name} · lot ${lot.batch_no ?? "—"} (${quantityLabel(lot.available_qty, rawProducts.get(lot.product_id)?.quantity_unit)}${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit) ? ` · ${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit)}` : ""} left)`,
       productName: rawProducts.get(lot.product_id)?.name ?? "Raw material",
       batch_no: lot.batch_no,
       unit: lot.unit,
@@ -90,6 +92,7 @@ async function loadLookups() {
       barcode: raw.find((p) => p.id === lot.product_id)?.barcode,
       weight_per_unit: rawProducts.get(lot.product_id)?.qty,
       weight_unit: rawProducts.get(lot.product_id)?.unit,
+      quantity_unit: rawProducts.get(lot.product_id)?.quantity_unit ?? "Nos",
     })),
     stockProducts: stockProducts.map((product) => ({
       ...product,
@@ -125,7 +128,7 @@ function ProductionPage() {
       return {
         ...lot,
         available,
-        label: `${lot.productName} · lot ${lot.batch_no ?? "—"} (${qty(available)} units${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit) ? ` · ${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit)}` : ""} available)`,
+        label: `${lot.productName} · lot ${lot.batch_no ?? "—"} (${quantityLabel(available, lot.quantity_unit)}${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit) ? ` · ${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit)}` : ""} available)`,
       };
     })
     .filter((lot) => lot.available > 0);
@@ -220,11 +223,11 @@ function ProductionPage() {
       type: "select",
       required: true,
       options: lk.data?.products ?? [],
-      onPick: (option, set) => set({ unit: option?.data?.unit || "" }),
+      onPick: (option, set) => set({ unit: option?.data?.quantity_unit || "Nos" }),
     },
     { name: "batch_no", label: "Batch no.", type: "text", required: true },
     { name: "qty", label: "Quantity produced", type: "number", required: true },
-    { name: "unit", label: "Unit", type: "text" },
+    { name: "unit", label: "Count unit", type: "text" },
     { name: "manufactured_on", label: "Manufactured on", type: "date" },
     { name: "operator_name", label: "Operator", type: "text" },
     {
@@ -415,13 +418,18 @@ function ProductionPage() {
                       (material: {
                         id: number;
                         used_qty: number;
-                        product?: { name: string; qty?: number; unit?: string };
+                        product?: {
+                          name: string;
+                          qty?: number;
+                          unit?: string;
+                          quantity_unit?: string;
+                        };
                         purchase?: { batch_no: string; unit: string };
                       }) => (
                         <div key={material.id}>
                           {material.product?.name} · lot {material.purchase?.batch_no ?? "—"} ·{" "}
                           <span className="num">
-                            {qty(material.used_qty)} units
+                            {quantityLabel(material.used_qty, material.product?.quantity_unit)}
                             {packWeightLabel(
                               material.used_qty,
                               material.product?.qty,
@@ -450,13 +458,13 @@ function ProductionPage() {
                       : "—"}
                   </td>
                   <td className="num px-3 py-2 text-right">
-                    {qty(row.qty)} units
+                    {quantityLabel(row.qty, row.product?.quantity_unit)}
                     {packWeightLabel(row.qty, row.product?.qty, row.product?.unit)
                       ? ` · ${packWeightLabel(row.qty, row.product?.qty, row.product?.unit)}`
                       : ""}
                   </td>
                   <td className="num px-3 py-2 text-right">
-                    {qty(row.stock?.available_qty)} units
+                    {quantityLabel(row.stock?.available_qty, row.product?.quantity_unit)}
                     {packWeightLabel(row.stock?.available_qty, row.product?.qty, row.product?.unit)
                       ? ` · ${packWeightLabel(row.stock?.available_qty, row.product?.qty, row.product?.unit)}`
                       : ""}
@@ -713,7 +721,7 @@ function ProductionPage() {
                                   product_id: value,
                                   name: item.name.trim() || product?.name || "",
                                   barcode: product?.barcode ?? "",
-                                  unit: product?.unit ?? "",
+                                  unit: product?.quantity_unit ?? "Nos",
                                 }
                               : item,
                           ),
@@ -726,7 +734,8 @@ function ProductionPage() {
                       <SelectContent>
                         {formStockProducts.map((product) => (
                           <SelectItem key={product.id} value={String(product.id)}>
-                            {product.name} · {qty(product.available)} {product.unit ?? ""} available
+                            {product.name} ·{" "}
+                            {quantityLabel(product.available, product.quantity_unit)} available
                           </SelectItem>
                         ))}
                       </SelectContent>

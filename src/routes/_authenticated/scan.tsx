@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf } from "@/lib/db";
 import { scanChange } from "@/lib/barcode";
-import { packWeightLabel, qty } from "@/lib/stock";
+import { packWeightLabel, qty, quantityLabel } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -26,6 +26,7 @@ type Found = {
   id: number;
   name: string;
   unit: string | null;
+  quantity_unit: string;
   barcode: string;
   current_qty: number;
   qty: number | null;
@@ -51,7 +52,7 @@ function ScanPage() {
       const [movements, stock] = await Promise.all([
         rowsOf(
           "stock_movements",
-          "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty)",
+          "*, product:products(id,name,unit,quantity_unit,barcode,price,type,hsn_code,gst_rate,description,qty)",
           (q) => q.in("kind", ["scan_in", "scan_out"]).order("id", { ascending: false }).limit(30),
         ),
         rowsOf("product_stock", "product_id,current_qty"),
@@ -74,11 +75,12 @@ function ScanPage() {
       const found = must(await supabase.rpc("find_product_by_barcode", { _code: code })) as Found[];
       const product = found?.[0];
       if (!product) return { unknownBarcode: code };
-      const descriptions = await rowsOf("products", "description,qty", (q) =>
+      const descriptions = await rowsOf("products", "description,qty,quantity_unit", (q) =>
         q.eq("id", product.id).limit(1),
       );
       product.description = descriptions[0]?.description ?? null;
       product.qty = descriptions[0]?.qty ?? null;
+      product.quantity_unit = descriptions[0]?.quantity_unit ?? "Nos";
       const change = scanChange(mode, step);
       if (!change) throw new Error("Quantity per scan must be more than zero");
       must(
@@ -100,7 +102,7 @@ function ScanPage() {
       setLast(r);
       const changedWeight = packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit);
       toast.success(
-        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} units${changedWeight ? ` (${r.change > 0 ? "+" : "−"}${changedWeight})` : ""} → ${qty(r.after)} units in stock`,
+        `${r.product.name}: ${r.change > 0 ? "+" : ""}${quantityLabel(r.change, r.product.quantity_unit)}${changedWeight ? ` (${r.change > 0 ? "+" : "−"}${changedWeight})` : ""} → ${quantityLabel(r.after, r.product.quantity_unit)} in stock`,
       );
       ["stock", "products", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     },
@@ -198,6 +200,7 @@ function ScanPage() {
                   ...last.product,
                   current_qty: last.after,
                   weight_per_unit: last.product.qty,
+                  quantity_unit: last.product.quantity_unit,
                 }}
               />
               <div
@@ -265,7 +268,7 @@ function ScanPage() {
                     className={`num px-3 py-2 text-right ${Number(m.qty_change) > 0 ? "text-success" : "text-destructive"}`}
                   >
                     {Number(m.qty_change) > 0 ? "+" : ""}
-                    {qty(m.qty_change)} units
+                    {quantityLabel(m.qty_change, m.product?.quantity_unit)}
                     {packWeightLabel(
                       Math.abs(Number(m.qty_change)),
                       m.product?.qty,

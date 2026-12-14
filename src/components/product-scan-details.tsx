@@ -1,5 +1,5 @@
 import { ScanBarcode } from "lucide-react";
-import { money, packWeightLabel, qty } from "@/lib/stock";
+import { money, packWeightLabel, qty, quantityLabel, quantityUnitLabel } from "@/lib/stock";
 
 export type ProductScanInfo = {
   name?: string | null;
@@ -11,6 +11,7 @@ export type ProductScanInfo = {
   gst_rate?: number | string | null;
   current_qty?: number | string | null;
   weight_per_unit?: number | string | null;
+  quantity_unit?: string | null;
   status?: boolean | null;
   created_at?: string | null;
   available_qty?: number | string | null;
@@ -26,6 +27,9 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
       ? { label: "Rate / unit", value: `₹ ${money(product.price)}` }
       : null,
     product.unit ? { label: "Weight unit", value: product.unit } : null,
+    product.quantity_unit
+      ? { label: "Count unit", value: quantityUnitLabel(product.quantity_unit) }
+      : null,
     product.type
       ? {
           label: "Category",
@@ -44,11 +48,16 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
     product.current_qty != null
       ? {
           label: "Current stock",
-          value: `${qty(product.current_qty)} units${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit)}` : ""}`,
+          value: `${quantityLabel(product.current_qty, product.quantity_unit)}${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit)}` : ""}`,
         }
       : null,
     Number(product.weight_per_unit) > 0
-      ? { label: "Weight per unit", value: `${qty(product.weight_per_unit)} ${product.unit ?? ""}` }
+      ? {
+          label: "Weight per unit",
+          value:
+            packWeightLabel(1, product.weight_per_unit, product.unit) ??
+            qty(product.weight_per_unit),
+        }
       : null,
     product.status != null
       ? { label: "Status", value: product.status ? "Active" : "Inactive" }
@@ -56,7 +65,7 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
     product.available_qty != null
       ? {
           label: "Available",
-          value: `${qty(product.available_qty)} units${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit)}` : ""}`,
+          value: `${quantityLabel(product.available_qty, product.quantity_unit)}${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit)}` : ""}`,
         }
       : null,
     product.created_at

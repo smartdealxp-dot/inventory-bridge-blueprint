@@ -29,6 +29,17 @@ export function qty(n: number | string | null | undefined) {
   return Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 }
 
+export function quantityUnitLabel(unit: string | null | undefined) {
+  return unit?.trim() || "Nos";
+}
+
+export function quantityLabel(
+  quantity: number | string | null | undefined,
+  unit: string | null | undefined,
+) {
+  return `${qty(quantity)} ${quantityUnitLabel(unit)}`;
+}
+
 export function totalPackWeight(quantity: unknown, weightPerUnit: unknown) {
   const count = Number(quantity);
   const weight = Number(weightPerUnit);

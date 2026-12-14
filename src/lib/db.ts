@@ -7,8 +7,10 @@ import type { DataSource, Option, Row } from "@/components/crud-page";
 const sb = supabase as any;
 
 export function friendly(message: string) {
-  if (/row-level security|permission denied/i.test(message)) return "You don't have permission to do this.";
-  if (/violates foreign key/i.test(message)) return "This record is used elsewhere and can't be changed this way.";
+  if (/row-level security|permission denied/i.test(message))
+    return "You don't have permission to do this.";
+  if (/violates foreign key/i.test(message))
+    return "This record is used elsewhere and can't be changed this way.";
   if (/duplicate key/i.test(message)) return "A record with these details already exists.";
   return message;
 }
@@ -22,6 +24,10 @@ export async function rowsOf(table: string, select = "*", build?: (q: any) => an
   let q = sb.from(table).select(select);
   if (build) q = build(q);
   return (must(await q) as Row[]) ?? [];
+}
+
+export async function insertAndReturn(table: string, payload: Row, select = "*"): Promise<Row> {
+  return must(await sb.from(table).insert(payload).select(select).single()) as Row;
 }
 
 export function tableSource(table: string, select = "*", list?: () => Promise<Row[]>): DataSource {
@@ -48,4 +54,5 @@ export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>
 export const toOptions = (rows: Row[], label: (r: Row) => string): Option[] =>
   rows.map((r) => ({ value: String(r.id), label: label(r), data: r }));
 
-export const sumBy = (rows: Row[], key: string) => rows.reduce((a, r) => a + Number(r[key] ?? 0), 0);
+export const sumBy = (rows: Row[], key: string) =>
+  rows.reduce((a, r) => a + Number(r[key] ?? 0), 0);

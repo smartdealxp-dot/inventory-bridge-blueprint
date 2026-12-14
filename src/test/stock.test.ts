@@ -4,6 +4,8 @@ import {
   canTake,
   packWeightLabel,
   purchaseLotAvailable,
+  quantityLabel,
+  quantityUnitLabel,
   saleReturnable,
   stockMovementTotals,
   totalPackWeight,
@@ -38,6 +40,11 @@ describe("stock rules", () => {
     expect(weightInKilograms(2, "KG")).toBe(2);
     expect(weightInKilograms(25, "MTR")).toBeNull();
     expect(packWeightLabel(2, 250, "GM")).toBe("500 g");
+  });
+  it("labels manually entered and scanned quantities with the product count unit", () => {
+    expect(quantityLabel(1, "Nos")).toBe("1 Nos");
+    expect(quantityLabel(2, null)).toBe("2 Nos");
+    expect(quantityUnitLabel(" Nos ")).toBe("Nos");
   });
   it("totals scanned stock increases and decreases per product", () => {
     const totals = stockMovementTotals([

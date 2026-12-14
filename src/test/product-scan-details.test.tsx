@@ -14,6 +14,7 @@ describe("ProductScanDetails", () => {
           hsn_code: "0802",
           gst_rate: 5,
           current_qty: 3,
+          quantity_unit: "Nos",
           available_qty: 2.5,
           weight_per_unit: 12,
           status: true,
@@ -28,8 +29,9 @@ describe("ProductScanDetails", () => {
     expect(screen.getByText("₹ 125.50")).toBeInTheDocument();
     expect(screen.getByText("0802")).toBeInTheDocument();
     expect(screen.getByText("5%")).toBeInTheDocument();
-    expect(screen.getByText("3 units · 36 kg")).toBeInTheDocument();
-    expect(screen.getByText("2.5 units · 30 kg")).toBeInTheDocument();
+    expect(screen.getByText("Count unit")).toBeInTheDocument();
+    expect(screen.getByText("3 Nos · 36 kg")).toBeInTheDocument();
+    expect(screen.getByText("2.5 Nos · 30 kg")).toBeInTheDocument();
     expect(screen.getByText("12 kg")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("LOT-24")).toBeInTheDocument();

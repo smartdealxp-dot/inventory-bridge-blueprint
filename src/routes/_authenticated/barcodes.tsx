@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { rowsOf } from "@/lib/db";
-import { money } from "@/lib/stock";
+import { money, packWeightLabel, quantityUnitLabel } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { ScanBox } from "@/components/scan-box";
 import { LabelProductDialog } from "@/components/label-product-dialog";
@@ -34,7 +34,10 @@ function BarcodesPage() {
   const me = useMe();
   const products = useQuery({
     queryKey: ["products", "barcodes"],
-    queryFn: () => rowsOf("products", "id,name,barcode,price,unit,status", (q) => q.order("name")),
+    queryFn: () =>
+      rowsOf("products", "id,name,barcode,price,unit,quantity_unit,qty,status", (q) =>
+        q.order("name"),
+      ),
   });
   const [search, setSearch] = useState("");
   const [counts, setCounts] = useState<Record<number, number>>({});
@@ -244,7 +247,14 @@ function BarcodesPage() {
                       fontSize={11}
                       className="max-w-full"
                     />
-                    {showUnit && <div className="text-[11px] text-muted-foreground">{p.unit}</div>}
+                    {showUnit && (
+                      <div className="text-[11px] text-muted-foreground">
+                        {quantityUnitLabel(p.quantity_unit)}
+                        {packWeightLabel(1, p.qty, p.unit)
+                          ? ` · ${packWeightLabel(1, p.qty, p.unit)}`
+                          : ""}
+                      </div>
+                    )}
                     {showPrice && <div className="num text-[11px]">₹ {money(p.price)}</div>}
                   </div>
                 ))}

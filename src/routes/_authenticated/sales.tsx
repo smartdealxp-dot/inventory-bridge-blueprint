@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
-import { money, packWeightLabel, qty, saleReturnable } from "@/lib/stock";
+import { money, packWeightLabel, qty, quantityLabel, saleReturnable } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
@@ -22,7 +22,7 @@ const config: CrudConfig = {
   table: "sales",
   source: tableSource(
     "sales",
-    "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no), sales_returns(return_qty)",
+    "*, customer:customers(name), product:products(name,qty,unit,quantity_unit), batch:productions(batch_no), sales_returns(return_qty)",
   ),
   noun: "Sale",
   afterSave: (id) => syncTallyRecord("sale", id),
@@ -40,7 +40,10 @@ const config: CrudConfig = {
             .order("manufactured_on", { ascending: true })
             .order("production_id", { ascending: true }),
         ),
-        rowsOf("products", "id,name,unit,price,qty,barcode,description,hsn_code,gst_rate,type"),
+        rowsOf(
+          "products",
+          "id,name,unit,quantity_unit,price,qty,barcode,description,hsn_code,gst_rate,type",
+        ),
         rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
       ]);
       const pm = new Map(products.map((p) => [p.id, p]));
@@ -48,7 +51,7 @@ const config: CrudConfig = {
         customers: toOptions(customers, (r) => r.name),
         batches: batches.map((b) => ({
           value: String(b.production_id),
-          label: `${b.batch_no ?? "No batch"} · ${pm.get(b.product_id)?.name} (${qty(b.available_qty)} units${packWeightLabel(b.available_qty, pm.get(b.product_id)?.qty, pm.get(b.product_id)?.unit) ? ` · ${packWeightLabel(b.available_qty, pm.get(b.product_id)?.qty, pm.get(b.product_id)?.unit)}` : ""} left)`,
+          label: `${b.batch_no ?? "No batch"} · ${pm.get(b.product_id)?.name} (${quantityLabel(b.available_qty, pm.get(b.product_id)?.quantity_unit)}${packWeightLabel(b.available_qty, pm.get(b.product_id)?.qty, pm.get(b.product_id)?.unit) ? ` · ${packWeightLabel(b.available_qty, pm.get(b.product_id)?.qty, pm.get(b.product_id)?.unit)}` : ""} left)`,
           data: {
             ...b,
             price: pm.get(b.product_id)?.price,
@@ -69,20 +72,20 @@ const config: CrudConfig = {
       label: "Qty / Weight",
       num: true,
       render: (r) =>
-        `${qty(r.qty)} units${packWeightLabel(r.qty, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(r.qty, r.product?.qty, r.product?.unit)}` : ""}`,
+        `${quantityLabel(r.qty, r.product?.quantity_unit)}${packWeightLabel(r.qty, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(r.qty, r.product?.qty, r.product?.unit)}` : ""}`,
     },
     {
       label: "Returned",
       num: true,
       render: (r) =>
-        `${qty(returnedQty(r))} units${packWeightLabel(returnedQty(r), r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(returnedQty(r), r.product?.qty, r.product?.unit)}` : ""}`,
+        `${quantityLabel(returnedQty(r), r.product?.quantity_unit)}${packWeightLabel(returnedQty(r), r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(returnedQty(r), r.product?.qty, r.product?.unit)}` : ""}`,
     },
     {
       label: "Returnable",
       num: true,
       render: (r) => {
         const remaining = saleReturnable(r.qty, returnedQty(r));
-        return `${qty(remaining)} units${packWeightLabel(remaining, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(remaining, r.product?.qty, r.product?.unit)}` : ""}`;
+        return `${quantityLabel(remaining, r.product?.quantity_unit)}${packWeightLabel(remaining, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(remaining, r.product?.qty, r.product?.unit)}` : ""}`;
       },
     },
     { label: "Rate", num: true, render: (r) => money(r.price) },
@@ -110,26 +113,27 @@ const config: CrudConfig = {
         set({
           _available: o?.data?.available_qty,
           product_id: o?.data?.product_id,
-          unit: o?.data?.unit,
+          unit: o?.data?.product?.quantity_unit ?? "Nos",
           price: o?.data?.price ?? "",
           _weight_per_unit: o?.data?.product?.qty,
           _weight_unit: o?.data?.product?.unit,
+          _quantity_unit: o?.data?.product?.quantity_unit,
         }),
       hint: (v) =>
         v._available != null
-          ? `${qty(v._available)} units${packWeightLabel(v._available, v._weight_per_unit, v.unit) ? ` · ${packWeightLabel(v._available, v._weight_per_unit, v.unit)}` : ""} available in this batch`
+          ? `${quantityLabel(v._available, v._quantity_unit)}${packWeightLabel(v._available, v._weight_per_unit, v._weight_unit) ? ` · ${packWeightLabel(v._available, v._weight_per_unit, v._weight_unit)}` : ""} available in this batch`
           : null,
     },
     { name: "invoice_no", label: "Invoice no.", type: "text" },
     { name: "sale_date", label: "Sale date", type: "date" },
     {
       name: "qty",
-      label: "Quantity (units)",
+      label: "Quantity (Nos)",
       type: "number",
       required: true,
       hint: (v) =>
-        packWeightLabel(v.qty, v._weight_per_unit, v.unit)
-          ? `Total weight: ${packWeightLabel(v.qty, v._weight_per_unit, v.unit)}`
+        packWeightLabel(v.qty, v._weight_per_unit, v._weight_unit)
+          ? `Total weight: ${packWeightLabel(v.qty, v._weight_per_unit, v._weight_unit)}`
           : null,
     },
     { name: "price", label: "Rate per unit", type: "number" },
@@ -140,8 +144,10 @@ const config: CrudConfig = {
     ...r,
     customer_id: String(r.customer_id),
     production_id: String(r.production_id),
+    unit: r.product?.quantity_unit ?? "Nos",
     _weight_per_unit: r.product?.qty,
     _weight_unit: r.product?.unit,
+    _quantity_unit: r.product?.quantity_unit,
   }),
   toRow: (v) => ({
     customer_id: id(v.customer_id),
@@ -171,6 +177,8 @@ const config: CrudConfig = {
     rate: r.price,
     amount: Number(r.qty) * Number(r.price),
     total_weight: packWeightLabel(r.qty, r.product?.qty, r.product?.unit),
+    quantity_unit: r.product?.quantity_unit ?? "Nos",
+    weight_unit: r.product?.unit,
   }),
 };
 

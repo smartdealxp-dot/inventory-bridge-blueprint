@@ -45,7 +45,14 @@ import { useMe } from "@/hooks/use-me";
 import { ScanBox } from "@/components/scan-box";
 import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
 import { nextScannedQuantity, quantityError } from "@/lib/transaction-rules";
-import { downloadCsv, packWeightLabel, totalPackWeight, weightInKilograms } from "@/lib/stock";
+import {
+  downloadCsv,
+  packWeightLabel,
+  qty,
+  quantityLabel,
+  totalPackWeight,
+  weightInKilograms,
+} from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = any;
@@ -177,6 +184,18 @@ export function CrudPage({ config }: { config: CrudConfig }) {
       )
     : null;
   const totalWeightUnit = canTotalWeight ? "kg" : "";
+  const totalQuantity = config.transaction
+    ? rows.reduce(
+        (total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0),
+        0,
+      )
+    : 0;
+  const quantityUnits = new Set(
+    rows
+      .map((row) => row.product?.quantity_unit)
+      .filter((unit) => typeof unit === "string" && unit),
+  );
+  const totalQuantityUnit = quantityUnits.size === 1 ? String([...quantityUnits][0]) : "Nos";
 
   const refresh = () => {
     [config.table, "lookups", "stock", ...(config.invalidate ?? [])].forEach((k) =>
@@ -297,6 +316,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         gst_rate: selectedProduct?.gst_rate ?? selectedData?.gst_rate,
         current_qty: selectedData?.current_qty,
         weight_per_unit: selectedProduct?.qty,
+        quantity_unit: selectedProduct?.quantity_unit ?? selectedData?.quantity_unit,
         available_qty: selectedData?.available_qty ?? selectedData?.left ?? selectedData?.available,
         batch_no: selectedData?.batch_no ?? selectedData?.batch?.batch_no,
         expiry_date: selectedData?.expiry_date,
@@ -477,7 +497,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         <div className="flex items-center justify-between gap-3 border-t p-3">
           <span className="num text-xs text-muted-foreground">
             {config.transaction
-              ? `Quantity: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0), 0)}${totalWeight != null ? ` · Weight: ${qty(totalWeight)} ${totalWeightUnit}` : ""} · Amount: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0) * Number(row.price ?? 0), 0).toFixed(2)}`
+              ? `Quantity: ${quantityLabel(totalQuantity, totalQuantityUnit)}${totalWeight != null ? ` · Weight: ${qty(totalWeight)} ${totalWeightUnit}` : ""} · Amount: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0) * Number(row.price ?? 0), 0).toFixed(2)}`
               : `${rows.length} records`}
           </span>
           <div className="flex items-center gap-2">
