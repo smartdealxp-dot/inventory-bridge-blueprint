@@ -1,6 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { rowsOf } from "@/lib/db";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useMe } from "@/hooks/use-me";
+import { must, rowsOf } from "@/lib/db";
 import { packWeightLabel, qty, quantityLabel } from "@/lib/stock";
+import { supabase } from "@/integrations/supabase/client";
 
 export type StockDetailsProduct = {
   id: number;
@@ -65,7 +72,46 @@ function movementLabel(kind: string) {
   return kind.replace(/_/g, " ");
 }
 
-export function ProductStockDetails({ product }: { product: StockDetailsProduct }) {
+export function ProductStockDetails({
+  product,
+  allowManualStockIn = false,
+}: {
+  product: StockDetailsProduct;
+  allowManualStockIn?: boolean;
+}) {
+  const qc = useQueryClient();
+  const me = useMe();
+  const [manualQty, setManualQty] = useState("");
+  const canManuallyAddStock = allowManualStockIn && !!me.data?.canManage;
+  const addStock = useMutation({
+    mutationFn: async () => {
+      const quantity = Number(manualQty);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error("Enter a quantity greater than zero.");
+      }
+      must(
+        await supabase.from("stock_movements").insert({
+          product_id: product.id,
+          qty_change: quantity,
+          kind: "adjust",
+          note: "Manual product stock-in",
+        }),
+      );
+      return quantity;
+    },
+    onSuccess: (quantity) => {
+      setManualQty("");
+      toast.success(
+        `Added ${quantityLabel(quantity, product.quantity_unit)}${packWeightLabel(quantity, product.qty, product.unit) ? ` · ${packWeightLabel(quantity, product.qty, product.unit)}` : ""} to stock.`,
+      );
+      ["products", "stock", "dashboard", "reports"].forEach((key) =>
+        qc.invalidateQueries({ queryKey: [key] }),
+      );
+      qc.invalidateQueries({ queryKey: ["stock-history", product.id] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const history = useQuery({
     queryKey: ["stock-history", product.id],
     queryFn: async () => {
@@ -146,6 +192,39 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
           </p>
         </div>
       </div>
+
+      {canManuallyAddStock && (
+        <form
+          className="flex flex-wrap items-end gap-3 rounded-md border p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addStock.mutate();
+          }}
+        >
+          <div className="grid min-w-48 flex-1 gap-1.5">
+            <Label htmlFor={`manual-stock-${product.id}`}>
+              Add stock manually ({product.quantity_unit ?? "Nos"})
+            </Label>
+            <Input
+              id={`manual-stock-${product.id}`}
+              type="number"
+              min="0.001"
+              step="any"
+              value={manualQty}
+              onChange={(event) => setManualQty(event.target.value)}
+              placeholder="Enter quantity"
+            />
+            {packWeightLabel(manualQty, product.qty, product.unit) && (
+              <p className="text-xs text-muted-foreground">
+                Weight to add: {packWeightLabel(manualQty, product.qty, product.unit)}
+              </p>
+            )}
+          </div>
+          <Button type="submit" disabled={addStock.isPending}>
+            {addStock.isPending ? "Adding…" : "Add stock"}
+          </Button>
+        </form>
+      )}
 
       {history.isLoading && (
         <p className="py-4 text-center text-sm text-muted-foreground">Loading stock history…</p>

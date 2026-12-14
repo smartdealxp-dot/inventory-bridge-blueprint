@@ -110,7 +110,7 @@ const config: CrudConfig = {
     { name: "status", label: "Active", type: "switch" },
     { name: "description", label: "Description", type: "textarea" },
   ],
-  details: (r) => <ProductStockDetails product={r} />,
+  details: (r) => <ProductStockDetails product={r} allowManualStockIn />,
   toRow: (v) => ({
     name: v.name,
     type: v.type,
