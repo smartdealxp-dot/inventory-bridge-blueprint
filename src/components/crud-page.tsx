@@ -45,7 +45,7 @@ import { useMe } from "@/hooks/use-me";
 import { ScanBox } from "@/components/scan-box";
 import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
 import { nextScannedQuantity, quantityError } from "@/lib/transaction-rules";
-import { downloadCsv } from "@/lib/stock";
+import { downloadCsv, packWeightLabel, totalPackWeight } from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = any;
@@ -106,6 +106,7 @@ export type CrudConfig = {
     selection: string;
     lookup: string;
     available?: string;
+    weightPerUnit?: string;
   };
   toolbar?: (q: Values, setQ: (v: Values) => void) => ReactNode;
 };
@@ -152,6 +153,28 @@ export function CrudPage({ config }: { config: CrudConfig }) {
             (!until || String(r[config.transaction.date] ?? r.created_at).slice(0, 10) <= until))),
     );
   }, [list.data, search, q, config, from, until]);
+  const weightUnits = new Set(rows.map((row) => row.product?.unit).filter(Boolean));
+  const canTotalWeight =
+    !!config.transaction?.weightPerUnit &&
+    rows.length > 0 &&
+    weightUnits.size === 1 &&
+    rows.every(
+      (row) =>
+        Number.isFinite(Number(row.product?.[config.transaction?.weightPerUnit ?? ""])) &&
+        Number(row.product?.[config.transaction?.weightPerUnit ?? ""]) > 0,
+    );
+  const totalWeight = canTotalWeight
+    ? rows.reduce(
+        (total, row) =>
+          total +
+          totalPackWeight(
+            row[config.transaction?.quantity ?? "qty"],
+            row.product?.[config.transaction?.weightPerUnit ?? ""],
+          ),
+        0,
+      )
+    : null;
+  const totalWeightUnit = canTotalWeight ? String([...weightUnits][0]) : "";
 
   const refresh = () => {
     [config.table, "lookups", "stock", ...(config.invalidate ?? [])].forEach((k) =>
@@ -251,6 +274,13 @@ export function CrudPage({ config }: { config: CrudConfig }) {
   );
   const selectedData = selectedOption?.data;
   const selectedProduct = selectedData?.product ?? selectedData;
+  const transactionWeight = config.transaction?.weightPerUnit
+    ? packWeightLabel(
+        values[config.transaction.quantity],
+        selectedProduct?.[config.transaction.weightPerUnit],
+        selectedProduct?.unit,
+      )
+    : null;
   const productDetails: ProductScanInfo | null = selectedOption
     ? {
         name: selectedProduct?.name ?? selectedData?.product_name ?? selectedOption.label,
@@ -264,7 +294,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         hsn_code: selectedProduct?.hsn_code ?? selectedData?.hsn_code,
         gst_rate: selectedProduct?.gst_rate ?? selectedData?.gst_rate,
         current_qty: selectedData?.current_qty,
-        packaging_qty: selectedProduct?.qty,
+        weight_per_unit: selectedProduct?.qty,
         available_qty: selectedData?.available_qty ?? selectedData?.left ?? selectedData?.available,
         batch_no: selectedData?.batch_no ?? selectedData?.batch?.batch_no,
         expiry_date: selectedData?.expiry_date,
@@ -445,7 +475,7 @@ export function CrudPage({ config }: { config: CrudConfig }) {
         <div className="flex items-center justify-between gap-3 border-t p-3">
           <span className="num text-xs text-muted-foreground">
             {config.transaction
-              ? `Quantity: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0), 0)} · Amount: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0) * Number(row.price ?? 0), 0).toFixed(2)}`
+              ? `Quantity: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0), 0)}${totalWeight != null ? ` · Weight: ${qty(totalWeight)} ${totalWeightUnit}` : ""} · Amount: ${rows.reduce((total, row) => total + Number(row[config.transaction?.quantity ?? "qty"] ?? 0) * Number(row.price ?? 0), 0).toFixed(2)}`
               : `${rows.length} records`}
           </span>
           <div className="flex items-center gap-2">
@@ -562,7 +592,10 @@ export function CrudPage({ config }: { config: CrudConfig }) {
             ))}
             {config.transaction && (
               <div className="flex justify-between border-t pt-3 text-sm sm:col-span-2">
-                <span>Entry amount</span>
+                <span>
+                  Entry amount
+                  {transactionWeight ? ` · Total weight ${transactionWeight}` : ""}
+                </span>
                 <strong className="num">
                   ₹{" "}
                   {(

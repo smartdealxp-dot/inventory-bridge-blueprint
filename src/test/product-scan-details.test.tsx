@@ -13,8 +13,9 @@ describe("ProductScanDetails", () => {
           unit: "kg",
           hsn_code: "0802",
           gst_rate: 5,
+          current_qty: 3,
           available_qty: 2.5,
-          packaging_qty: 12,
+          weight_per_unit: 12,
           status: true,
           batch_no: "LOT-24",
           description: "Premium grade",
@@ -27,7 +28,8 @@ describe("ProductScanDetails", () => {
     expect(screen.getByText("₹ 125.50")).toBeInTheDocument();
     expect(screen.getByText("0802")).toBeInTheDocument();
     expect(screen.getByText("5%")).toBeInTheDocument();
-    expect(screen.getByText("2.5 kg")).toBeInTheDocument();
+    expect(screen.getByText("3 units · 36 kg")).toBeInTheDocument();
+    expect(screen.getByText("2.5 units · 30 kg")).toBeInTheDocument();
     expect(screen.getByText("12 kg")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("LOT-24")).toBeInTheDocument();

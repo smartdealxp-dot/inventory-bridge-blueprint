@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadExcel, money, qty } from "@/lib/stock";
+import { downloadExcel, money, qty, totalPackWeight } from "@/lib/stock";
 import { totalSubProductWeight } from "@/lib/transaction-rules";
 import { parseWarehouseNote, warehouseDisplayName } from "@/lib/warehouse";
 
@@ -55,18 +55,20 @@ async function load(): Promise<Report[]> {
     ),
     rowsOf(
       "sales",
-      "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+      "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no)",
       (q) => q.order("sale_date", { ascending: false }),
     ),
     rowsOf(
       "sales_returns",
-      "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+      "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no)",
       (q) => q.order("created_at", { ascending: false }),
     ),
-    rowsOf("purchase_returns", "*, supplier:suppliers(name), product:products(name)", (q) =>
-      q.order("created_at", { ascending: false }),
+    rowsOf(
+      "purchase_returns",
+      "*, supplier:suppliers(name), product:products(name,qty,unit)",
+      (q) => q.order("created_at", { ascending: false }),
     ),
-    rowsOf("stock_movements", "*, product:products(name,barcode,unit)", (q) =>
+    rowsOf("stock_movements", "*, product:products(name,barcode,unit,qty)", (q) =>
       q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
     ),
     rowsOf(
@@ -76,7 +78,7 @@ async function load(): Promise<Report[]> {
     ),
     rowsOf(
       "productions",
-      "*, product:products(name), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
+      "*, product:products(name,qty,unit), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("product_stock", "product_id,current_qty"),
@@ -102,7 +104,11 @@ async function load(): Promise<Report[]> {
     returned: Number(l.returned_qty),
     used: Number(l.used_qty),
     balance: Number(l.available_qty),
-    unit: l.unit,
+    purchased_weight: totalPackWeight(l.purchased_qty, pn.get(l.product_id)?.qty),
+    returned_weight: totalPackWeight(l.returned_qty, pn.get(l.product_id)?.qty),
+    used_weight: totalPackWeight(l.used_qty, pn.get(l.product_id)?.qty),
+    balance_weight: totalPackWeight(l.available_qty, pn.get(l.product_id)?.qty),
+    weight_unit: pn.get(l.product_id)?.unit,
   }));
   const fg = batches.map((b) => ({
     production_id: b.production_id,
@@ -113,7 +119,11 @@ async function load(): Promise<Report[]> {
     sold: Number(b.sold_qty),
     returned: Number(b.returned_qty),
     balance: Number(b.available_qty),
-    unit: b.unit,
+    produced_weight: totalPackWeight(b.produced_qty, pn.get(b.product_id)?.qty),
+    sold_weight: totalPackWeight(b.sold_qty, pn.get(b.product_id)?.qty),
+    returned_weight: totalPackWeight(b.returned_qty, pn.get(b.product_id)?.qty),
+    balance_weight: totalPackWeight(b.available_qty, pn.get(b.product_id)?.qty),
+    weight_unit: pn.get(b.product_id)?.unit,
   }));
   const productionSubProducts = subProducts.map((subProduct) => ({
     production_id: subProduct.production_id,
@@ -139,7 +149,9 @@ async function load(): Promise<Report[]> {
     material: p.product?.name,
     qty: Number(p.qty),
     balance: purchaseLotBalance.get(p.id) ?? 0,
-    unit: p.unit,
+    total_weight: totalPackWeight(p.qty, pn.get(p.product_id)?.qty),
+    balance_weight: totalPackWeight(purchaseLotBalance.get(p.id) ?? 0, pn.get(p.product_id)?.qty),
+    weight_unit: pn.get(p.product_id)?.unit,
     rate: Number(p.price),
     amount: Number(p.qty) * Number(p.price),
     expiry: p.expiry_date,
@@ -153,7 +165,12 @@ async function load(): Promise<Report[]> {
     salesperson: s.sales_name,
     qty: Number(s.qty),
     balance: batchBalance.get(s.production_id) ?? 0,
-    unit: s.unit,
+    total_weight: totalPackWeight(s.qty, pn.get(s.product_id)?.qty),
+    balance_weight: totalPackWeight(
+      batchBalance.get(s.production_id) ?? 0,
+      pn.get(s.product_id)?.qty,
+    ),
+    weight_unit: pn.get(s.product_id)?.unit,
     rate: Number(s.price),
     amount: Number(s.qty) * Number(s.price),
   }));
@@ -165,7 +182,12 @@ async function load(): Promise<Report[]> {
     batch: r.batch?.batch_no,
     qty: Number(r.return_qty),
     balance: batchBalance.get(r.production_id) ?? 0,
-    unit: r.unit,
+    total_weight: totalPackWeight(r.return_qty, pn.get(r.product_id)?.qty),
+    balance_weight: totalPackWeight(
+      batchBalance.get(r.production_id) ?? 0,
+      pn.get(r.product_id)?.qty,
+    ),
+    weight_unit: pn.get(r.product_id)?.unit,
     rate: Number(r.price),
     credit: Number(r.return_qty) * Number(r.price),
     reason: r.description,
@@ -178,7 +200,12 @@ async function load(): Promise<Report[]> {
     lot: r.batch_no,
     qty: Number(r.return_qty),
     balance: purchaseLotBalance.get(r.purchase_id) ?? 0,
-    unit: r.unit,
+    total_weight: totalPackWeight(r.return_qty, pn.get(r.product_id)?.qty),
+    balance_weight: totalPackWeight(
+      purchaseLotBalance.get(r.purchase_id) ?? 0,
+      pn.get(r.product_id)?.qty,
+    ),
+    weight_unit: pn.get(r.product_id)?.unit,
     rate: Number(r.price),
     credit: Number(r.return_qty) * Number(r.price),
     reason: r.description,
@@ -197,6 +224,9 @@ async function load(): Promise<Report[]> {
       direction_qty: change,
       balance: currentQty.get(m.product_id) ?? 0,
       unit: m.product?.unit,
+      weight_change: totalPackWeight(change, m.product?.qty),
+      weight_balance: totalPackWeight(currentQty.get(m.product_id) ?? 0, m.product?.qty),
+      weight_unit: m.product?.unit,
       reference: meta?.note || "",
     };
   });
@@ -210,9 +240,14 @@ async function load(): Promise<Report[]> {
       created_at?: string | null;
       type: string;
       unit: string;
+      weight_per_unit: number;
+      weight_unit: string;
       in: number;
       out: number;
       balance: number;
+      in_weight: number;
+      out_weight: number;
+      balance_weight: number;
     }
   >();
   for (const l of lots) {
@@ -221,17 +256,25 @@ async function load(): Promise<Report[]> {
       product_id: p?.id,
       product: p?.name,
       barcode: p?.barcode,
-      opening_qty: Number(p?.qty ?? 0),
+      opening_qty: 0,
       created_at: p?.created_at,
       type: "Raw material",
       unit: p?.unit ?? "",
+      weight_per_unit: Number(p?.qty ?? 0),
+      weight_unit: p?.unit ?? "",
       in: 0,
       out: 0,
       balance: 0,
+      in_weight: 0,
+      out_weight: 0,
+      balance_weight: 0,
     };
     s.in += Number(l.purchased_qty);
     s.out += Number(l.used_qty) + Number(l.returned_qty);
     s.balance = currentQty.get(l.product_id) ?? s.balance + Number(l.available_qty);
+    s.in_weight += totalPackWeight(l.purchased_qty, p?.qty);
+    s.out_weight += totalPackWeight(Number(l.used_qty) + Number(l.returned_qty), p?.qty);
+    s.balance_weight = totalPackWeight(s.balance, p?.qty);
     summary.set(`r${l.product_id}`, s);
   }
   for (const b of batches) {
@@ -240,17 +283,25 @@ async function load(): Promise<Report[]> {
       product_id: p?.id,
       product: p?.name,
       barcode: p?.barcode,
-      opening_qty: Number(p?.qty ?? 0),
+      opening_qty: 0,
       created_at: p?.created_at,
       type: "Finished good",
       unit: p?.unit ?? "",
+      weight_per_unit: Number(p?.qty ?? 0),
+      weight_unit: p?.unit ?? "",
       in: 0,
       out: 0,
       balance: 0,
+      in_weight: 0,
+      out_weight: 0,
+      balance_weight: 0,
     };
     s.in += Number(b.produced_qty) + Number(b.returned_qty);
     s.out += Number(b.sold_qty);
     s.balance = currentQty.get(b.product_id) ?? s.balance + Number(b.available_qty);
+    s.in_weight += totalPackWeight(Number(b.produced_qty) + Number(b.returned_qty), p?.qty);
+    s.out_weight += totalPackWeight(b.sold_qty, p?.qty);
+    s.balance_weight = totalPackWeight(s.balance, p?.qty);
     summary.set(`f${b.product_id}`, s);
   }
   const sum = [...summary.values()];
@@ -258,7 +309,17 @@ async function load(): Promise<Report[]> {
     {
       key: "summary",
       label: "Stock by product",
-      cols: ["product", "type", "unit", "in", "out", "balance"],
+      cols: [
+        "product",
+        "type",
+        "in",
+        "out",
+        "balance",
+        "in_weight",
+        "out_weight",
+        "balance_weight",
+        "weight_unit",
+      ],
       rows: sum,
     },
     {
@@ -275,7 +336,11 @@ async function load(): Promise<Report[]> {
           returned: 0,
           used: 0,
           balance: 0,
-          unit: 0,
+          purchased_weight: 0,
+          returned_weight: 0,
+          used_weight: 0,
+          balance_weight: 0,
+          weight_unit: 0,
         },
       ),
       rows: raw,
@@ -284,7 +349,20 @@ async function load(): Promise<Report[]> {
     {
       key: "fg",
       label: "Finished batches",
-      cols: ["product", "batch", "made_on", "produced", "sold", "returned", "balance", "unit"],
+      cols: [
+        "product",
+        "batch",
+        "made_on",
+        "produced",
+        "sold",
+        "returned",
+        "balance",
+        "produced_weight",
+        "sold_weight",
+        "returned_weight",
+        "balance_weight",
+        "weight_unit",
+      ],
       rows: fg,
       dateField: "made_on",
       productionDetails,
@@ -322,7 +400,9 @@ async function load(): Promise<Report[]> {
           material: 0,
           qty: 0,
           balance: 0,
-          unit: 0,
+          total_weight: 0,
+          balance_weight: 0,
+          weight_unit: 0,
           rate: 0,
           amount: 0,
           expiry: 0,
@@ -344,7 +424,9 @@ async function load(): Promise<Report[]> {
           salesperson: 0,
           qty: 0,
           balance: 0,
-          unit: 0,
+          total_weight: 0,
+          balance_weight: 0,
+          weight_unit: 0,
           rate: 0,
           amount: 0,
         },
@@ -364,7 +446,9 @@ async function load(): Promise<Report[]> {
           batch: 0,
           qty: 0,
           balance: 0,
-          unit: 0,
+          total_weight: 0,
+          balance_weight: 0,
+          weight_unit: 0,
           rate: 0,
           credit: 0,
           reason: 0,
@@ -385,7 +469,9 @@ async function load(): Promise<Report[]> {
           lot: 0,
           qty: 0,
           balance: 0,
-          unit: 0,
+          total_weight: 0,
+          balance_weight: 0,
+          weight_unit: 0,
           rate: 0,
           credit: 0,
           reason: 0,
@@ -409,6 +495,9 @@ async function load(): Promise<Report[]> {
           direction_qty: 0,
           balance: 0,
           unit: 0,
+          weight_change: 0,
+          weight_balance: 0,
+          weight_unit: 0,
           reference: 0,
         },
       ),
@@ -452,6 +541,24 @@ function Reports() {
   const amountTotal = amountKey
     ? filteredRows.reduce((n, row) => n + Number(row[amountKey] ?? 0), 0)
     : null;
+  const reportWeightKey =
+    r?.key === "summary" || r?.key === "raw" || r?.key === "fg"
+      ? "balance_weight"
+      : r?.key === "warehouse"
+        ? "weight_change"
+        : ["purchases", "sales", "purchase-returns", "sales-returns"].includes(r?.key ?? "")
+          ? "total_weight"
+          : null;
+  const reportWeightUnits = new Set(
+    filteredRows
+      .map((row) => row["weight_unit"])
+      .filter((unit) => typeof unit === "string" && unit),
+  );
+  const reportWeightTotal =
+    reportWeightKey && reportWeightUnits.size === 1 && filteredRows.length
+      ? filteredRows.reduce((total, row) => total + Number(row[reportWeightKey] ?? 0), 0)
+      : null;
+  const reportWeightUnit = reportWeightUnits.size === 1 ? String([...reportWeightUnits][0]) : "";
   const warehouseTotals =
     r?.key === "warehouse"
       ? filteredRows.reduce<{ in: number; out: number; net: number }>(
@@ -477,6 +584,7 @@ function Reports() {
       name: String(row["product"] ?? ""),
       type: typeof row["type"] === "string" ? row["type"] : null,
       unit: typeof row["unit"] === "string" ? row["unit"] : null,
+      qty: Number(row["weight_per_unit"] ?? 0),
       barcode: typeof row["barcode"] === "string" ? row["barcode"] : null,
       current_qty: Number(row["balance"] ?? 0),
       opening_qty: Number(row["opening_qty"] ?? 0),
@@ -554,6 +662,9 @@ function Reports() {
           {amountTotal != null ? ` · Total ${money(amountTotal)}` : ""}
           {warehouseTotals
             ? ` · In ${qty(warehouseTotals.in)} · Out ${qty(warehouseTotals.out)} · Net ${qty(warehouseTotals.net)}`
+            : ""}
+          {reportWeightTotal != null
+            ? ` · Weight ${qty(reportWeightTotal)} ${reportWeightUnit}`
             : ""}
           {subProductWeightKg != null ? ` · Sub-product weight ${qty(subProductWeightKg)} kg` : ""}
         </div>

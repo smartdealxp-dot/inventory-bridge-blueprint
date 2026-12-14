@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf } from "@/lib/db";
 import { scanChange } from "@/lib/barcode";
-import { qty } from "@/lib/stock";
+import { packWeightLabel, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -28,6 +28,7 @@ type Found = {
   unit: string | null;
   barcode: string;
   current_qty: number;
+  qty: number | null;
   price: number | null;
   type: string | null;
   hsn_code: string | null;
@@ -50,7 +51,7 @@ function ScanPage() {
       const [movements, stock] = await Promise.all([
         rowsOf(
           "stock_movements",
-          "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description)",
+          "*, product:products(id,name,unit,barcode,price,type,hsn_code,gst_rate,description,qty)",
           (q) => q.in("kind", ["scan_in", "scan_out"]).order("id", { ascending: false }).limit(30),
         ),
         rowsOf("product_stock", "product_id,current_qty"),
@@ -73,10 +74,11 @@ function ScanPage() {
       const found = must(await supabase.rpc("find_product_by_barcode", { _code: code })) as Found[];
       const product = found?.[0];
       if (!product) return { unknownBarcode: code };
-      const descriptions = await rowsOf("products", "description", (q) =>
+      const descriptions = await rowsOf("products", "description,qty", (q) =>
         q.eq("id", product.id).limit(1),
       );
       product.description = descriptions[0]?.description ?? null;
+      product.qty = descriptions[0]?.qty ?? null;
       const change = scanChange(mode, step);
       if (!change) throw new Error("Quantity per scan must be more than zero");
       must(
@@ -96,8 +98,9 @@ function ScanPage() {
         return;
       }
       setLast(r);
+      const changedWeight = packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit);
       toast.success(
-        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} → ${qty(r.after)} in stock`,
+        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} units${changedWeight ? ` (${r.change > 0 ? "+" : "−"}${changedWeight})` : ""} → ${qty(r.after)} units in stock`,
       );
       ["stock", "products", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     },
@@ -190,12 +193,21 @@ function ScanPage() {
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Last scan</div>
           {last ? (
             <div className="mt-3 space-y-3">
-              <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
+              <ProductScanDetails
+                product={{
+                  ...last.product,
+                  current_qty: last.after,
+                  weight_per_unit: last.product.qty,
+                }}
+              />
               <div
                 className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
               >
                 {last.change > 0 ? "+" : ""}
                 {qty(last.change)}
+                {packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)
+                  ? ` · ${packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)}`
+                  : ""}
               </div>
               <div className="text-sm text-muted-foreground">Stock change from this scan</div>
             </div>
@@ -253,7 +265,14 @@ function ScanPage() {
                     className={`num px-3 py-2 text-right ${Number(m.qty_change) > 0 ? "text-success" : "text-destructive"}`}
                   >
                     {Number(m.qty_change) > 0 ? "+" : ""}
-                    {qty(m.qty_change)} {m.product?.unit ?? ""}
+                    {qty(m.qty_change)} units
+                    {packWeightLabel(
+                      Math.abs(Number(m.qty_change)),
+                      m.product?.qty,
+                      m.product?.unit,
+                    )
+                      ? ` · ${Number(m.qty_change) > 0 ? "+" : "−"}${packWeightLabel(Math.abs(Number(m.qty_change)), m.product?.qty, m.product?.unit)}`
+                      : ""}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">{m.note ?? ""}</td>
                   <td className="px-2 py-1 text-right">

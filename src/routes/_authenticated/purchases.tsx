@@ -2,14 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
 import { ExpiryBadge } from "@/components/expiry-badge";
 import { LabelProductDialog } from "@/components/label-product-dialog";
-import { money, qty } from "@/lib/stock";
+import { money, packWeightLabel, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource, toOptions } from "@/lib/db";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 
 async function list() {
   const [rows, stock] = await Promise.all([
-    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
+    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name,qty,unit)", (q) =>
       q.order("id", { ascending: false }),
     ),
     rowsOf("purchase_stock", "purchase_id, available_qty, used_qty, returned_qty"),
@@ -24,6 +24,7 @@ const config: CrudConfig = {
     quantity: "qty",
     selection: "product_id",
     lookup: "products",
+    weightPerUnit: "qty",
   },
   title: "Purchases",
   description: "Raw material received from suppliers, recorded lot by lot.",
@@ -71,8 +72,18 @@ const config: CrudConfig = {
     { label: "Material", render: (r) => <span className="font-medium">{r.product?.name}</span> },
     { label: "Supplier", render: (r) => r.supplier?.name },
     { label: "Invoice", render: (r) => r.invoice_no ?? "—" },
-    { label: "Qty", num: true, render: (r) => `${qty(r.qty)} ${r.unit ?? ""}` },
-    { label: "Available", num: true, render: (r) => qty(r.stock?.available_qty) },
+    {
+      label: "Qty / Weight",
+      num: true,
+      render: (r) =>
+        `${qty(r.qty)} units${packWeightLabel(r.qty, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(r.qty, r.product?.qty, r.product?.unit)}` : ""}`,
+    },
+    {
+      label: "Available",
+      num: true,
+      render: (r) =>
+        `${qty(r.stock?.available_qty)} units${packWeightLabel(r.stock?.available_qty, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(r.stock?.available_qty, r.product?.qty, r.product?.unit)}` : ""}`,
+    },
     { label: "Rate", num: true, render: (r) => money(r.price) },
     { label: "Expiry", render: (r) => <ExpiryBadge date={r.expiry_date} /> },
   ],
@@ -91,19 +102,38 @@ const config: CrudConfig = {
       type: "select",
       required: true,
       options: lk.products ?? [],
-      onPick: (o, set, v) => set({ unit: o?.data?.unit ?? "", price: o?.data?.price ?? "" }),
+      onPick: (o, set) =>
+        set({
+          unit: o?.data?.unit ?? "",
+          price: o?.data?.price ?? "",
+          _weight_per_unit: o?.data?.qty,
+        }),
     },
     { name: "batch_no", label: "Lot / batch no.", type: "text", required: true },
     { name: "invoice_no", label: "Supplier invoice no.", type: "text" },
     { name: "purchase_order", label: "Purchase order no.", type: "text" },
     { name: "purchase_date", label: "Purchase date", type: "date" },
-    { name: "qty", label: "Quantity", type: "number", required: true },
-    { name: "unit", label: "Unit", type: "text" },
+    {
+      name: "qty",
+      label: "Quantity (units)",
+      type: "number",
+      required: true,
+      hint: (v) =>
+        packWeightLabel(v.qty, v._weight_per_unit, v.unit)
+          ? `Total weight: ${packWeightLabel(v.qty, v._weight_per_unit, v.unit)}`
+          : null,
+    },
+    { name: "unit", label: "Weight unit", type: "text" },
     { name: "price", label: "Rate per unit", type: "number" },
     { name: "expiry_date", label: "Expiry date", type: "date" },
     { name: "description", label: "Notes", type: "textarea" },
   ],
-  toForm: (r) => ({ ...r, supplier_id: String(r.supplier_id), product_id: String(r.product_id) }),
+  toForm: (r) => ({
+    ...r,
+    supplier_id: String(r.supplier_id),
+    product_id: String(r.product_id),
+    _weight_per_unit: r.product?.qty,
+  }),
   toRow: (v) => ({
     supplier_id: id(v.supplier_id),
     product_id: id(v.product_id),
@@ -130,6 +160,8 @@ const config: CrudConfig = {
     qty: r.qty,
     unit: r.unit,
     available: r.stock?.available_qty,
+    total_weight: packWeightLabel(r.qty, r.product?.qty, r.product?.unit),
+    available_weight: packWeightLabel(r.stock?.available_qty, r.product?.qty, r.product?.unit),
     rate: r.price,
     expiry: r.expiry_date,
   }),

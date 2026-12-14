@@ -29,6 +29,22 @@ export function qty(n: number | string | null | undefined) {
   return Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 }
 
+export function totalPackWeight(quantity: unknown, weightPerUnit: unknown) {
+  const count = Number(quantity);
+  const weight = Number(weightPerUnit);
+  return Number.isFinite(count) && Number.isFinite(weight) ? count * weight : 0;
+}
+
+export function packWeightLabel(
+  quantity: unknown,
+  weightPerUnit: unknown,
+  unit: string | null | undefined,
+) {
+  const weight = Number(weightPerUnit);
+  if (!unit || !Number.isFinite(weight) || weight <= 0) return null;
+  return `${qty(totalPackWeight(quantity, weight))} ${unit}`;
+}
+
 export function toCsv(rows: Record<string, unknown>[]) {
   if (!rows.length) return "";
   const headers = Object.keys(rows[0] ?? {});

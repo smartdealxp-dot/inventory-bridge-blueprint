@@ -1,5 +1,5 @@
 import { ScanBarcode } from "lucide-react";
-import { money, qty } from "@/lib/stock";
+import { money, packWeightLabel, qty } from "@/lib/stock";
 
 export type ProductScanInfo = {
   name?: string | null;
@@ -10,7 +10,7 @@ export type ProductScanInfo = {
   hsn_code?: string | null;
   gst_rate?: number | string | null;
   current_qty?: number | string | null;
-  packaging_qty?: number | string | null;
+  weight_per_unit?: number | string | null;
   status?: boolean | null;
   created_at?: string | null;
   available_qty?: number | string | null;
@@ -25,7 +25,7 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
     product.price != null && product.price !== ""
       ? { label: "Rate / unit", value: `₹ ${money(product.price)}` }
       : null,
-    product.unit ? { label: "Unit", value: product.unit } : null,
+    product.unit ? { label: "Weight unit", value: product.unit } : null,
     product.type
       ? {
           label: "Category",
@@ -42,16 +42,22 @@ export function ProductScanDetails({ product }: { product: ProductScanInfo }) {
       ? { label: "GST", value: `${Number(product.gst_rate)}%` }
       : null,
     product.current_qty != null
-      ? { label: "Current stock", value: `${qty(product.current_qty)} ${product.unit ?? ""}` }
+      ? {
+          label: "Current stock",
+          value: `${qty(product.current_qty)} units${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.current_qty, product.weight_per_unit, product.unit)}` : ""}`,
+        }
       : null,
-    product.packaging_qty != null
-      ? { label: "Packaging qty", value: `${qty(product.packaging_qty)} ${product.unit ?? ""}` }
+    Number(product.weight_per_unit) > 0
+      ? { label: "Weight per unit", value: `${qty(product.weight_per_unit)} ${product.unit ?? ""}` }
       : null,
     product.status != null
       ? { label: "Status", value: product.status ? "Active" : "Inactive" }
       : null,
     product.available_qty != null
-      ? { label: "Available", value: `${qty(product.available_qty)} ${product.unit ?? ""}` }
+      ? {
+          label: "Available",
+          value: `${qty(product.available_qty)} units${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit) ? ` · ${packWeightLabel(product.available_qty, product.weight_per_unit, product.unit)}` : ""}`,
+        }
       : null,
     product.created_at
       ? { label: "Created", value: new Date(product.created_at).toLocaleDateString("en-IN") }

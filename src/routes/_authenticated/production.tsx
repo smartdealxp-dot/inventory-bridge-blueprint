@@ -31,7 +31,7 @@ import { useMe } from "@/hooks/use-me";
 import { supabase } from "@/integrations/supabase/client";
 import { must, rowsOf, rpc, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadCsv, qty } from "@/lib/stock";
+import { downloadCsv, packWeightLabel, qty } from "@/lib/stock";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
 import {
   addScannedSubProduct,
@@ -53,7 +53,7 @@ async function loadProductions() {
   const [rows, stock] = await Promise.all([
     rowsOf(
       "productions",
-      "*, product:products(name), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, created_at, stock_product:products(name))",
+      "*, product:products(name,qty,unit), customer:customers(name), production_materials(id, purchase_id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, created_at, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("production_stock", "production_id, available_qty, sold_qty"),
@@ -71,23 +71,25 @@ async function loadLookups() {
     ),
     rowsOf("customers", "id,name", (q) => q.eq("status", true).order("name")),
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
-    rowsOf("products", "id,name,barcode", (q) => q.eq("type", "purchase")),
+    rowsOf("products", "id,name,barcode,qty,unit", (q) => q.eq("type", "purchase")),
     rowsOf("products", "id,name,barcode,unit", (q) => q.eq("status", true).order("name")),
     rowsOf("product_stock", "product_id,current_qty"),
   ]);
-  const rawNames = new Map(raw.map((p) => [p.id, p.name]));
+  const rawProducts = new Map(raw.map((product) => [product.id, product]));
   const currentStock = new Map(stock.map((item) => [item.product_id, Number(item.current_qty)]));
   return {
     products: toOptions(products, (r) => r.name),
     customers: toOptions(customers, (r) => r.name),
     lots: lots.map((lot) => ({
       value: String(lot.purchase_id),
-      label: `${rawNames.get(lot.product_id)} · lot ${lot.batch_no ?? "—"} (${qty(lot.available_qty)} ${lot.unit ?? ""} left)`,
-      productName: rawNames.get(lot.product_id) ?? "Raw material",
+      label: `${rawProducts.get(lot.product_id)?.name} · lot ${lot.batch_no ?? "—"} (${qty(lot.available_qty)} units${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit) ? ` · ${packWeightLabel(lot.available_qty, rawProducts.get(lot.product_id)?.qty, rawProducts.get(lot.product_id)?.unit)}` : ""} left)`,
+      productName: rawProducts.get(lot.product_id)?.name ?? "Raw material",
       batch_no: lot.batch_no,
       unit: lot.unit,
       available: Number(lot.available_qty),
       barcode: raw.find((p) => p.id === lot.product_id)?.barcode,
+      weight_per_unit: rawProducts.get(lot.product_id)?.qty,
+      weight_unit: rawProducts.get(lot.product_id)?.unit,
     })),
     stockProducts: stockProducts.map((product) => ({
       ...product,
@@ -123,7 +125,7 @@ function ProductionPage() {
       return {
         ...lot,
         available,
-        label: `${lot.productName} · lot ${lot.batch_no ?? "—"} (${qty(available)} ${lot.unit ?? ""} available)`,
+        label: `${lot.productName} · lot ${lot.batch_no ?? "—"} (${qty(available)} units${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit) ? ` · ${packWeightLabel(available, lot.weight_per_unit, lot.weight_unit)}` : ""} available)`,
       };
     })
     .filter((lot) => lot.available > 0);
@@ -413,13 +415,20 @@ function ProductionPage() {
                       (material: {
                         id: number;
                         used_qty: number;
-                        product?: { name: string };
+                        product?: { name: string; qty?: number; unit?: string };
                         purchase?: { batch_no: string; unit: string };
                       }) => (
                         <div key={material.id}>
                           {material.product?.name} · lot {material.purchase?.batch_no ?? "—"} ·{" "}
                           <span className="num">
-                            {qty(material.used_qty)} {material.purchase?.unit ?? ""}
+                            {qty(material.used_qty)} units
+                            {packWeightLabel(
+                              material.used_qty,
+                              material.product?.qty,
+                              material.product?.unit,
+                            )
+                              ? ` · ${packWeightLabel(material.used_qty, material.product?.qty, material.product?.unit)}`
+                              : ""}
                           </span>
                         </div>
                       ),
@@ -441,9 +450,17 @@ function ProductionPage() {
                       : "—"}
                   </td>
                   <td className="num px-3 py-2 text-right">
-                    {qty(row.qty)} {row.unit ?? ""}
+                    {qty(row.qty)} units
+                    {packWeightLabel(row.qty, row.product?.qty, row.product?.unit)
+                      ? ` · ${packWeightLabel(row.qty, row.product?.qty, row.product?.unit)}`
+                      : ""}
                   </td>
-                  <td className="num px-3 py-2 text-right">{qty(row.stock?.available_qty)}</td>
+                  <td className="num px-3 py-2 text-right">
+                    {qty(row.stock?.available_qty)} units
+                    {packWeightLabel(row.stock?.available_qty, row.product?.qty, row.product?.unit)
+                      ? ` · ${packWeightLabel(row.stock?.available_qty, row.product?.qty, row.product?.unit)}`
+                      : ""}
+                  </td>
                   <td className="px-3 py-2">{row.operator_name ?? "—"}</td>
                   {canManage && (
                     <td className="px-2 py-1">
@@ -588,22 +605,40 @@ function ProductionPage() {
                         </p>
                       )}
                     </div>
-                    <Input
-                      className="w-28"
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="Qty"
-                      aria-label="Quantity used"
-                      value={material.used_qty}
-                      onChange={(event) =>
-                        setMaterials((all) =>
-                          all.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, used_qty: event.target.value } : item,
-                          ),
-                        )
-                      }
-                    />
+                    <div className="grid gap-1">
+                      <Input
+                        className="w-28"
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="Qty"
+                        aria-label="Quantity used"
+                        value={material.used_qty}
+                        onChange={(event) =>
+                          setMaterials((all) =>
+                            all.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, used_qty: event.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                      {lot &&
+                        packWeightLabel(
+                          material.used_qty,
+                          lot.weight_per_unit,
+                          lot.weight_unit,
+                        ) && (
+                          <span className="text-xs text-muted-foreground">
+                            {packWeightLabel(
+                              material.used_qty,
+                              lot.weight_per_unit,
+                              lot.weight_unit,
+                            )}
+                          </span>
+                        )}
+                    </div>
                     <Button
                       type="button"
                       size="icon"

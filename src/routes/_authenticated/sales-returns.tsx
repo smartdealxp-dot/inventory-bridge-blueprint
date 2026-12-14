@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, id, n, s, type CrudConfig } from "@/components/crud-page";
-import { money, qty, saleReturnable } from "@/lib/stock";
+import { money, packWeightLabel, qty, saleReturnable } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, sumBy, tableSource } from "@/lib/db";
 import { assertTallyTransactionCanBeDeleted, syncTallyRecord } from "@/lib/tally-sync";
@@ -12,13 +12,14 @@ const config: CrudConfig = {
     selection: "sale_id",
     lookup: "sales",
     available: "left",
+    weightPerUnit: "qty",
   },
   title: "Sales returns",
   description: "Finished goods returned by customers — they go back into the batch.",
   table: "sales_returns",
   source: tableSource(
     "sales_returns",
-    "*, customer:customers(name), product:products(name), batch:productions(batch_no)",
+    "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no)",
   ),
   noun: "Sales return",
   afterSave: (id) => syncTallyRecord("sales_return", id),
@@ -40,7 +41,7 @@ const config: CrudConfig = {
           const left = saleReturnable(x.qty, sumBy(x.sales_returns ?? [], "return_qty"));
           return {
             value: String(x.id),
-            label: `${x.invoice_no ?? `Sale #${x.id}`} · ${x.customer?.name} · ${x.product?.name} (${qty(left)} returnable)`,
+            label: `${x.invoice_no ?? `Sale #${x.id}`} · ${x.customer?.name} · ${x.product?.name} (${qty(left)} units${packWeightLabel(left, x.product?.qty, x.product?.unit) ? ` · ${packWeightLabel(left, x.product?.qty, x.product?.unit)}` : ""} returnable)`,
             data: { ...x, left, barcode: x.product?.barcode },
           };
         }),
@@ -53,7 +54,12 @@ const config: CrudConfig = {
     { label: "Customer", render: (r) => <span className="font-medium">{r.customer?.name}</span> },
     { label: "Product", render: (r) => r.product?.name },
     { label: "Batch", render: (r) => <span className="num">{r.batch?.batch_no ?? "—"}</span> },
-    { label: "Returned", num: true, render: (r) => `${qty(r.return_qty)} ${r.unit ?? ""}` },
+    {
+      label: "Returned / Weight",
+      num: true,
+      render: (r) =>
+        `${qty(r.return_qty)} units${packWeightLabel(r.return_qty, r.product?.qty, r.product?.unit) ? ` · ${packWeightLabel(r.return_qty, r.product?.qty, r.product?.unit)}` : ""}`,
+    },
     { label: "Rate", num: true, render: (r) => money(r.price) },
     { label: "Credit", num: true, render: (r) => money(Number(r.return_qty) * Number(r.price)) },
     { label: "Reason", render: (r) => r.description ?? "—" },
@@ -79,21 +85,32 @@ const config: CrudConfig = {
           invoice_no: o?.data?.invoice_no,
           unit: o?.data?.unit,
           price: o?.data?.price,
+          _weight_per_unit: o?.data?.product?.qty,
         }),
       hint: (v) =>
-        v._available != null ? `${qty(v._available)} ${v.unit ?? ""} can still be returned` : null,
+        v._available != null
+          ? `${qty(v._available)} units${packWeightLabel(v._available, v._weight_per_unit, v.unit) ? ` · ${packWeightLabel(v._available, v._weight_per_unit, v.unit)}` : ""} can still be returned`
+          : null,
     },
     {
       name: "return_qty",
-      label: "Return quantity",
+      label: "Return quantity (units)",
       type: "number",
       required: true,
       min: 0.001,
+      hint: (v) =>
+        packWeightLabel(v.return_qty, v._weight_per_unit, v.unit)
+          ? `Total weight: ${packWeightLabel(v.return_qty, v._weight_per_unit, v.unit)}`
+          : null,
     },
     { name: "price", label: "Rate per unit", type: "number" },
     { name: "description", label: "Reason", type: "textarea" },
   ],
-  toForm: (r) => ({ ...r, sale_id: String(r.sale_id) }),
+  toForm: (r) => ({
+    ...r,
+    sale_id: String(r.sale_id),
+    _weight_per_unit: r.product?.qty,
+  }),
   toRow: (v) => ({
     sale_id: id(v.sale_id),
     customer_id: id(v.customer_id),
@@ -118,6 +135,7 @@ const config: CrudConfig = {
     unit: r.unit,
     rate: r.price,
     credit: Number(r.return_qty) * Number(r.price),
+    total_weight: packWeightLabel(r.return_qty, r.product?.qty, r.product?.unit),
     reason: r.description,
   }),
 };

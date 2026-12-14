@@ -21,7 +21,7 @@ import {
 import { useMe } from "@/hooks/use-me";
 import { must, rowsOf, toOptions } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { qty } from "@/lib/stock";
+import { packWeightLabel, qty } from "@/lib/stock";
 import {
   DEFAULT_WAREHOUSE_NAME,
   formatWarehouseNote,
@@ -46,6 +46,7 @@ type Found = {
   unit: string | null;
   barcode: string;
   current_qty: number;
+  qty: number | null;
   price: number | null;
   type: string | null;
   hsn_code: string | null;
@@ -77,13 +78,13 @@ function WarehousePage() {
       const [list, stock] = await Promise.all([
         rowsOf(
           "products",
-          "id,name,barcode,unit,price,type,hsn_code,gst_rate,description,status",
+          "id,name,barcode,unit,price,type,hsn_code,gst_rate,description,status,qty",
           (q) => q.eq("status", true).order("name"),
         ),
         rowsOf("product_stock", "product_id,current_qty"),
       ]);
       const by = new Map(stock.map((s) => [s.product_id, s.current_qty]));
-      return list.map((p) => ({ ...p, current_qty: by.get(p.id) ?? p.qty ?? 0 }));
+      return list.map((p) => ({ ...p, current_qty: by.get(p.id) ?? 0 }));
     },
   });
 
@@ -142,10 +143,11 @@ function WarehousePage() {
         ) as Found[];
         product = found?.[0] ?? null;
         if (product) {
-          const descriptions = await rowsOf("products", "description", (q) =>
+          const descriptions = await rowsOf("products", "description,qty", (q) =>
             q.eq("id", product!.id).limit(1),
           );
           product.description = descriptions[0]?.description ?? null;
+          product.qty = descriptions[0]?.qty ?? null;
         }
       }
       if (!product) {
@@ -181,7 +183,7 @@ function WarehousePage() {
     onSuccess: (r) => {
       setLast(r);
       toast.success(
-        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} in ${warehouse.trim() || DEFAULT_WAREHOUSE_NAME}`,
+        `${r.product.name}: ${r.change > 0 ? "+" : ""}${qty(r.change)} units${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit) ? ` (${r.change > 0 ? "+" : "−"}${packWeightLabel(Math.abs(r.change), r.product.qty, r.product.unit)})` : ""} in ${warehouse.trim() || DEFAULT_WAREHOUSE_NAME}`,
       );
       refresh();
     },
@@ -349,6 +351,7 @@ function WarehousePage() {
                       hsn_code: selectedProduct.hsn_code ?? null,
                       gst_rate: selectedProduct.gst_rate ?? null,
                       current_qty: selectedProduct.current_qty ?? null,
+                      weight_per_unit: selectedProduct.qty ?? null,
                       description: selectedProduct.description ?? null,
                     }}
                   />
@@ -363,12 +366,24 @@ function WarehousePage() {
             </div>
             {last ? (
               <div className="mt-3 space-y-3">
-                <ProductScanDetails product={{ ...last.product, current_qty: last.after }} />
+                <ProductScanDetails
+                  product={{
+                    ...last.product,
+                    current_qty: last.after,
+                    weight_per_unit: last.product.qty,
+                  }}
+                />
                 <div
                   className={`num text-3xl font-bold ${last.change > 0 ? "text-success" : "text-destructive"}`}
                 >
                   {last.change > 0 ? "+" : ""}
                   {qty(last.change)}
+                  {packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)
+                    ? ` · ${packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)}`
+                    : ""}
+                  {packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)
+                    ? ` · ${packWeightLabel(Math.abs(last.change), last.product.qty, last.product.unit)}`
+                    : ""}
                 </div>
                 <div className="text-sm text-muted-foreground">
                   {last.change > 0 ? "Added to" : "Removed from"}{" "}
@@ -462,7 +477,7 @@ function WarehousePage() {
                               unit: m.product.unit,
                               barcode: m.product.barcode,
                               type: m.product.type,
-                              opening_qty: m.product.qty,
+                              qty: m.product.qty,
                               created_at: m.product.created_at,
                             })
                           }
@@ -478,10 +493,16 @@ function WarehousePage() {
                       className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}
                     >
                       {change > 0 ? "+" : ""}
-                      {qty(change)} {m.product?.unit ?? ""}
+                      {qty(change)} units
+                      {packWeightLabel(Math.abs(change), m.product?.qty, m.product?.unit)
+                        ? ` · ${change > 0 ? "+" : "−"}${packWeightLabel(Math.abs(change), m.product?.qty, m.product?.unit)}`
+                        : ""}
                     </td>
                     <td className="num px-3 py-2 text-right font-medium">
-                      {qty(m.current_balance)} {m.product?.unit ?? ""}
+                      {qty(m.current_balance)} units
+                      {packWeightLabel(m.current_balance, m.product?.qty, m.product?.unit)
+                        ? ` · ${packWeightLabel(m.current_balance, m.product?.qty, m.product?.unit)}`
+                        : ""}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{meta?.note || "—"}</td>
                     <td className="px-2 py-1 text-right">

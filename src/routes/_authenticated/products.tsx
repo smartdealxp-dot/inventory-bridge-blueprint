@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CrudPage, n, s, type CrudConfig } from "@/components/crud-page";
 import { ProductStockDetails } from "@/components/product-stock-details";
 import { Badge } from "@/components/ui/badge";
-import { money, qty } from "@/lib/stock";
+import { money, packWeightLabel, qty } from "@/lib/stock";
 import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource } from "@/lib/db";
 import { GST_RATES } from "@/lib/states";
@@ -42,9 +42,15 @@ const config: CrudConfig = {
       ),
     },
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
-    { label: "Unit", render: (r) => r.unit ?? "—" },
-    { label: "Packaging qty", num: true, render: (r) => qty(r.qty) },
-    { label: "Current stock", num: true, details: true, render: (r) => qty(r.current_qty) },
+    { label: "Weight unit", render: (r) => r.unit ?? "—" },
+    { label: "Weight per unit", num: true, render: (r) => qty(r.qty) },
+    {
+      label: "Current stock",
+      num: true,
+      details: true,
+      render: (r) =>
+        `${qty(r.current_qty)} units${packWeightLabel(r.current_qty, r.qty, r.unit) ? ` · ${packWeightLabel(r.current_qty, r.qty, r.unit)}` : ""}`,
+    },
     { label: "Price", num: true, render: (r) => money(r.price) },
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
@@ -65,7 +71,7 @@ const config: CrudConfig = {
     },
     {
       name: "unit",
-      label: "Unit",
+      label: "Weight unit",
       type: "select",
       options: [
         ...PRODUCT_UNITS.map((unit) => ({ value: unit, label: unit })),
@@ -75,7 +81,7 @@ const config: CrudConfig = {
       ],
     },
     { name: "price", label: "Price", type: "number" },
-    { name: "qty", label: "Packaging qty", type: "number" },
+    { name: "qty", label: "Weight per unit", type: "number" },
     { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
     { name: "hsn_code", label: "HSN / SAC code", type: "text" },
     {
@@ -108,7 +114,7 @@ const config: CrudConfig = {
     hsn: r.hsn_code,
     gst_rate: r.gst_rate,
     unit: r.unit,
-    qty: r.qty,
+    weight_per_unit: r.qty,
     price: r.price,
     status: r.status,
   }),

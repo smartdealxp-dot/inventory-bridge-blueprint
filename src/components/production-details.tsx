@@ -5,7 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { qty } from "@/lib/stock";
+import { packWeightLabel, qty } from "@/lib/stock";
 import { totalSubProductWeight } from "@/lib/transaction-rules";
 
 export type ProductionSubProductDetail = {
@@ -28,11 +28,11 @@ export type ProductionDetail = {
   qty: number | string;
   unit?: string | null;
   operator_name?: string | null;
-  product?: { name: string } | null;
+  product?: { name: string; qty?: number | string | null; unit?: string | null } | null;
   production_materials?: {
     id: number;
     used_qty: number | string;
-    product?: { name: string } | null;
+    product?: { name: string; qty?: number | string | null; unit?: string | null } | null;
     purchase?: { batch_no: string | null; unit: string | null } | null;
   }[];
   production_subproducts?: ProductionSubProductDetail[];
@@ -61,7 +61,14 @@ export function ProductionDetailsDialog({
               <div>
                 <p className="text-xs text-muted-foreground">Produced</p>
                 <p className="num font-semibold">
-                  {qty(production.qty)} {production.unit ?? ""}
+                  {qty(production.qty)} units
+                  {packWeightLabel(
+                    production.qty,
+                    production.product?.qty,
+                    production.product?.unit,
+                  )
+                    ? ` · ${packWeightLabel(production.qty, production.product?.qty, production.product?.unit)}`
+                    : ""}
                 </p>
               </div>
               <div>
@@ -92,7 +99,14 @@ export function ProductionDetailsDialog({
                         <td className="px-3 py-2">{material.product?.name ?? "—"}</td>
                         <td className="num px-3 py-2">{material.purchase?.batch_no ?? "—"}</td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(material.used_qty)} {material.purchase?.unit ?? ""}
+                          {qty(material.used_qty)} units
+                          {packWeightLabel(
+                            material.used_qty,
+                            material.product?.qty,
+                            material.product?.unit,
+                          )
+                            ? ` · ${packWeightLabel(material.used_qty, material.product?.qty, material.product?.unit)}`
+                            : ""}
                         </td>
                       </tr>
                     ))}

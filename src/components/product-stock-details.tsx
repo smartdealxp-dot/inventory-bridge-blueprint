@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { rowsOf } from "@/lib/db";
-import { qty } from "@/lib/stock";
+import { packWeightLabel, qty } from "@/lib/stock";
 
 export type StockDetailsProduct = {
   id: number;
@@ -9,6 +9,7 @@ export type StockDetailsProduct = {
   type?: string | null;
   barcode?: string | null;
   current_qty?: number | string | null;
+  qty?: number | string | null;
   opening_qty?: number | string | null;
   created_at?: string | null;
 };
@@ -26,7 +27,7 @@ type ProductionBatchDetail = {
   production_materials?: {
     id: number;
     used_qty: number | string;
-    product?: { name?: string | null } | null;
+    product?: { name?: string | null; qty?: number | string | null; unit?: string | null } | null;
     purchase?: { batch_no?: string | null; unit?: string | null } | null;
   }[];
   production_subproducts?: {
@@ -72,12 +73,12 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
           rowsOf("purchase_stock", "*", (q) => q.eq("product_id", product.id)),
           rowsOf(
             "production_materials",
-            "id,purchase_id,production_id,used_qty,created_at,purchase:purchases(batch_no,unit),production:productions(id,batch_no,manufactured_on,qty,unit,operator_name,customer:customers(name),product:products(name),production_materials(id,used_qty,product:products(name),purchase:purchases(batch_no,unit)),production_subproducts(id,name,qty,unit,weight,weight_unit,stock_product:products(name)))",
+            "id,purchase_id,production_id,used_qty,created_at,purchase:purchases(batch_no,unit),production:productions(id,batch_no,manufactured_on,qty,unit,operator_name,customer:customers(name),product:products(name),production_materials(id,used_qty,product:products(name,qty,unit),purchase:purchases(batch_no,unit)),production_subproducts(id,name,qty,unit,weight,weight_unit,stock_product:products(name)))",
             (q) => q.eq("product_id", product.id).order("created_at", { ascending: false }),
           ) as Promise<ProductionUsageRow[]>,
           rowsOf(
             "productions",
-            "id,batch_no,manufactured_on,created_at,qty,unit,operator_name,customer:customers(name),product:products(name),production_materials(id,used_qty,product:products(name),purchase:purchases(batch_no,unit)),production_subproducts(id,name,qty,unit,weight,weight_unit,stock_product:products(name))",
+            "id,batch_no,manufactured_on,created_at,qty,unit,operator_name,customer:customers(name),product:products(name),production_materials(id,used_qty,product:products(name,qty,unit),purchase:purchases(batch_no,unit)),production_subproducts(id,name,qty,unit,weight,weight_unit,stock_product:products(name))",
             (q) => q.eq("product_id", product.id).order("manufactured_on", { ascending: false }),
           ) as Promise<ProductionBatchDetail[]>,
           rowsOf(
@@ -128,7 +129,14 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
         <div className="text-right">
           <p className="text-xs text-muted-foreground">Current stock</p>
           <p className="num text-lg font-bold">
-            {qty(history.data?.currentQty ?? product.current_qty)} {stockUnit}
+            {qty(history.data?.currentQty ?? product.current_qty)} units
+            {packWeightLabel(
+              history.data?.currentQty ?? product.current_qty,
+              product.qty,
+              stockUnit,
+            )
+              ? ` · ${packWeightLabel(history.data?.currentQty ?? product.current_qty, product.qty, stockUnit)}`
+              : ""}
           </p>
         </div>
       </div>
@@ -175,11 +183,20 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                         {batch.operator_name ?? "—"} · {batch.customer?.name ?? "—"}
                       </td>
                       <td className="num px-3 py-2 text-right">
-                        {qty(batch.qty)} {batch.unit ?? ""}
+                        {qty(batch.qty)} units
+                        {packWeightLabel(batch.qty, product.qty, stockUnit)
+                          ? ` · ${packWeightLabel(batch.qty, product.qty, stockUnit)}`
+                          : ""}
                       </td>
                       <td className="num px-3 py-2 text-right">
-                        {qty(history.data.productionStockById.get(batch.id)?.available_qty)}{" "}
-                        {batch.unit ?? ""}
+                        {qty(history.data.productionStockById.get(batch.id)?.available_qty)} units
+                        {packWeightLabel(
+                          history.data.productionStockById.get(batch.id)?.available_qty,
+                          product.qty,
+                          stockUnit,
+                        )
+                          ? ` · ${packWeightLabel(history.data.productionStockById.get(batch.id)?.available_qty, product.qty, stockUnit)}`
+                          : ""}
                       </td>
                       <td className="px-3 py-2">
                         <details>
@@ -190,23 +207,33 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                               {dateTime(batch.manufactured_on)}
                             </p>
                             <p>
-                              Produced: {qty(batch.qty)} {batch.unit ?? ""}
+                              Produced: {qty(batch.qty)} units
+                              {packWeightLabel(batch.qty, product.qty, stockUnit)
+                                ? ` · ${packWeightLabel(batch.qty, product.qty, stockUnit)}`
+                                : ""}
                             </p>
                             <p>
                               Sold: {qty(history.data.productionStockById.get(batch.id)?.sold_qty)}{" "}
-                              {batch.unit ?? ""}
+                              units
                             </p>
                             <p>
                               Returned:{" "}
                               {qty(history.data.productionStockById.get(batch.id)?.returned_qty)}{" "}
-                              {batch.unit ?? ""}
+                              units
                             </p>
                             <div>
                               <p className="font-semibold">Materials used</p>
                               {(batch.production_materials ?? []).map((material) => (
                                 <p key={material.id}>
                                   {material.product?.name ?? "Material"}: {qty(material.used_qty)}{" "}
-                                  {material.purchase?.unit ?? ""}
+                                  units
+                                  {packWeightLabel(
+                                    material.used_qty,
+                                    material.product?.qty,
+                                    material.product?.unit,
+                                  )
+                                    ? ` · ${packWeightLabel(material.used_qty, material.product?.qty, material.product?.unit)}`
+                                    : ""}
                                   {material.purchase?.batch_no
                                     ? ` · lot ${material.purchase.batch_no}`
                                     : ""}
@@ -281,16 +308,28 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                           {purchase.supplier?.name ?? "—"} · {purchase.batch_no ?? "No lot"}
                         </td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(purchase.qty)} {purchase.unit ?? ""}
+                          {qty(purchase.qty)} units
+                          {packWeightLabel(purchase.qty, product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(purchase.qty, product.qty, stockUnit)}`
+                            : ""}
                         </td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(lot?.returned_qty)} {purchase.unit ?? ""}
+                          {qty(lot?.returned_qty)} units
+                          {packWeightLabel(lot?.returned_qty, product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(lot?.returned_qty, product.qty, stockUnit)}`
+                            : ""}
                         </td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(lot?.used_qty)} {purchase.unit ?? ""}
+                          {qty(lot?.used_qty)} units
+                          {packWeightLabel(lot?.used_qty, product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(lot?.used_qty, product.qty, stockUnit)}`
+                            : ""}
                         </td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(lot?.available_qty)} {purchase.unit ?? ""}
+                          {qty(lot?.available_qty)} units
+                          {packWeightLabel(lot?.available_qty, product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(lot?.available_qty, product.qty, stockUnit)}`
+                            : ""}
                         </td>
                       </tr>
                     );
@@ -337,7 +376,10 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                           {production?.operator_name ?? "—"} · {production?.customer?.name ?? "—"}
                         </td>
                         <td className="num px-3 py-2 text-right">
-                          {qty(usage.used_qty)} {usage.purchase?.unit ?? stockUnit}
+                          {qty(usage.used_qty)} units
+                          {packWeightLabel(usage.used_qty, product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(usage.used_qty, product.qty, stockUnit)}`
+                            : ""}
                           <div className="text-xs text-muted-foreground">
                             Lot {usage.purchase?.batch_no ?? "—"}
                           </div>
@@ -378,7 +420,14 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                                   {(production.production_materials ?? []).map((material) => (
                                     <p key={material.id}>
                                       {material.product?.name ?? "Material"}:{" "}
-                                      {qty(material.used_qty)} {material.purchase?.unit ?? ""}
+                                      {qty(material.used_qty)} units
+                                      {packWeightLabel(
+                                        material.used_qty,
+                                        material.product?.qty,
+                                        material.product?.unit,
+                                      )
+                                        ? ` · ${packWeightLabel(material.used_qty, material.product?.qty, material.product?.unit)}`
+                                        : ""}
                                       {material.purchase?.batch_no
                                         ? ` · lot ${material.purchase.batch_no}`
                                         : ""}
@@ -439,7 +488,10 @@ export function ProductStockDetails({ product }: { product: StockDetailsProduct 
                           className={`num px-3 py-2 text-right ${change >= 0 ? "text-success" : "text-destructive"}`}
                         >
                           {change > 0 ? "+" : ""}
-                          {qty(change)} {stockUnit}
+                          {qty(change)} units
+                          {packWeightLabel(Math.abs(change), product.qty, stockUnit)
+                            ? ` · ${packWeightLabel(Math.abs(change), product.qty, stockUnit)}`
+                            : ""}
                         </td>
                         <td className="px-3 py-2">
                           {movement.note ?? ""}

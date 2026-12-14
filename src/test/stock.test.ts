@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   batchAvailable,
   canTake,
+  packWeightLabel,
   purchaseLotAvailable,
   saleReturnable,
+  totalPackWeight,
   toCsv,
   toExcelXml,
 } from "@/lib/stock";
@@ -22,6 +24,12 @@ describe("stock rules", () => {
     expect(canTake(11, 10)).toBe(false);
     expect(canTake(0, 10)).toBe(false);
     expect(canTake(10, 10)).toBe(true);
+  });
+  it("calculates pack weight without changing the stock quantity", () => {
+    expect(totalPackWeight(10, 25)).toBe(250);
+    expect(totalPackWeight(1, 25)).toBe(25);
+    expect(packWeightLabel(10, 25, "kg")).toBe("250 kg");
+    expect(packWeightLabel(10, 0, "kg")).toBeNull();
   });
   it("csv escapes commas", () => {
     expect(toCsv([{ a: "x,y", b: 1 }])).toBe('a,b\n"x,y",1');
