@@ -8,6 +8,7 @@
 - [x] User management: verify account creation and add Executive access limited to Warehouse, Reports and Account.
 - [x] User management: accept short and long initial passwords within the Cloud Auth minimum; explain duplicate-email errors.
 - [x] Commit the completed update; Vercel deployment requires the connected repository to pick up the commit.
+- [ ] Product packaging conversion: 1 × 25 kg bag = 25 kg and 2 bags = 50 kg; preserve prior stock and confirm whether existing product quantities remain opening stock.
 
 ## Previous upgrade scope
 - [x] Advanced barcode labels: add products, scan-to-select, bulk counts, print options.
