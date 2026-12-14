@@ -45,7 +45,7 @@ import { useMe } from "@/hooks/use-me";
 import { ScanBox } from "@/components/scan-box";
 import { ProductScanDetails, type ProductScanInfo } from "@/components/product-scan-details";
 import { nextScannedQuantity, quantityError } from "@/lib/transaction-rules";
-import { downloadCsv, packWeightLabel, totalPackWeight } from "@/lib/stock";
+import { downloadCsv, packWeightLabel, totalPackWeight, weightInKilograms } from "@/lib/stock";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Row = any;
@@ -153,28 +153,30 @@ export function CrudPage({ config }: { config: CrudConfig }) {
             (!until || String(r[config.transaction.date] ?? r.created_at).slice(0, 10) <= until))),
     );
   }, [list.data, search, q, config, from, until]);
-  const weightUnits = new Set(rows.map((row) => row.product?.unit).filter(Boolean));
   const canTotalWeight =
     !!config.transaction?.weightPerUnit &&
     rows.length > 0 &&
-    weightUnits.size === 1 &&
     rows.every(
       (row) =>
         Number.isFinite(Number(row.product?.[config.transaction?.weightPerUnit ?? ""])) &&
-        Number(row.product?.[config.transaction?.weightPerUnit ?? ""]) > 0,
+        Number(row.product?.[config.transaction?.weightPerUnit ?? ""]) > 0 &&
+        weightInKilograms(1, row.product?.unit) != null,
     );
   const totalWeight = canTotalWeight
     ? rows.reduce(
         (total, row) =>
           total +
-          totalPackWeight(
-            row[config.transaction?.quantity ?? "qty"],
-            row.product?.[config.transaction?.weightPerUnit ?? ""],
-          ),
+          (weightInKilograms(
+            totalPackWeight(
+              row[config.transaction?.quantity ?? "qty"],
+              row.product?.[config.transaction?.weightPerUnit ?? ""],
+            ),
+            row.product?.unit,
+          ) ?? 0),
         0,
       )
     : null;
-  const totalWeightUnit = canTotalWeight ? String([...weightUnits][0]) : "";
+  const totalWeightUnit = canTotalWeight ? "kg" : "";
 
   const refresh = () => {
     [config.table, "lookups", "stock", ...(config.invalidate ?? [])].forEach((k) =>

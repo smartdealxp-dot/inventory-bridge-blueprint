@@ -9,6 +9,7 @@ import {
   totalPackWeight,
   toCsv,
   toExcelXml,
+  weightInKilograms,
 } from "@/lib/stock";
 
 describe("stock rules", () => {
@@ -31,6 +32,12 @@ describe("stock rules", () => {
     expect(totalPackWeight(1, 25)).toBe(25);
     expect(packWeightLabel(10, 25, "kg")).toBe("250 kg");
     expect(packWeightLabel(10, 0, "kg")).toBeNull();
+  });
+  it("normalizes weight-unit totals to kilograms", () => {
+    expect(weightInKilograms(500, "GM")).toBe(0.5);
+    expect(weightInKilograms(2, "KG")).toBe(2);
+    expect(weightInKilograms(25, "MTR")).toBeNull();
+    expect(packWeightLabel(2, 250, "GM")).toBe("500 g");
   });
   it("totals scanned stock increases and decreases per product", () => {
     const totals = stockMovementTotals([

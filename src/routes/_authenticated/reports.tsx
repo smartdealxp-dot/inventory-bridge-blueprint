@@ -12,7 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadExcel, money, qty, stockMovementTotals, totalPackWeight } from "@/lib/stock";
+import {
+  downloadExcel,
+  money,
+  qty,
+  stockMovementTotals,
+  totalPackWeight,
+  weightInKilograms,
+} from "@/lib/stock";
 import { totalSubProductWeight } from "@/lib/transaction-rules";
 import { parseWarehouseNote, warehouseDisplayName } from "@/lib/warehouse";
 
@@ -593,16 +600,20 @@ function Reports() {
         : ["purchases", "sales", "purchase-returns", "sales-returns"].includes(r?.key ?? "")
           ? "total_weight"
           : null;
-  const reportWeightUnits = new Set(
-    filteredRows
-      .map((row) => row["weight_unit"])
-      .filter((unit) => typeof unit === "string" && unit),
-  );
   const reportWeightTotal =
-    reportWeightKey && reportWeightUnits.size === 1 && filteredRows.length
-      ? filteredRows.reduce((total, row) => total + Number(row[reportWeightKey] ?? 0), 0)
+    reportWeightKey &&
+    filteredRows.length &&
+    filteredRows.every(
+      (row) => weightInKilograms(row[reportWeightKey], String(row["weight_unit"] ?? "")) != null,
+    )
+      ? filteredRows.reduce(
+          (total, row) =>
+            total +
+            (weightInKilograms(row[reportWeightKey], String(row["weight_unit"] ?? "")) ?? 0),
+          0,
+        )
       : null;
-  const reportWeightUnit = reportWeightUnits.size === 1 ? String([...reportWeightUnits][0]) : "";
+  const reportWeightUnit = reportWeightTotal != null ? "kg" : "";
   const warehouseTotals =
     r?.key === "warehouse"
       ? filteredRows.reduce<{ in: number; out: number; net: number }>(

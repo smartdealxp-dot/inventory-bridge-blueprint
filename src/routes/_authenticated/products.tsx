@@ -7,7 +7,7 @@ import { pageHead } from "@/lib/meta";
 import { rowsOf, tableSource } from "@/lib/db";
 import { GST_RATES } from "@/lib/states";
 
-const PRODUCT_UNITS = ["MTR", "LTR", "KG", "GM", "NOs OF BAG", "BOXS", "ROLL SQAURE", "METERS"];
+const PRODUCT_WEIGHT_UNITS = ["KG", "GM"];
 
 async function listProducts() {
   const [products, stock] = await Promise.all([
@@ -42,8 +42,8 @@ const config: CrudConfig = {
       ),
     },
     { label: "Barcode", render: (r) => <span className="num">{r.barcode ?? "—"}</span> },
-    { label: "Weight unit", render: (r) => r.unit ?? "—" },
     { label: "Weight per unit", num: true, render: (r) => qty(r.qty) },
+    { label: "Weight unit", render: (r) => r.unit ?? "—" },
     {
       label: "Current stock",
       num: true,
@@ -55,7 +55,7 @@ const config: CrudConfig = {
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
   ],
-  defaults: { type: "purchase", status: true, gst_rate: "0" },
+  defaults: { type: "purchase", status: true, gst_rate: "0", unit: "KG" },
   toForm: (r) => ({ ...r, gst_rate: String(Number(r.gst_rate ?? 0)) }),
   fields: (_lk, editing) => [
     { name: "name", label: "Name", type: "text", required: true },
@@ -70,23 +70,27 @@ const config: CrudConfig = {
       ],
     },
     {
-      name: "unit",
-      label: "Weight unit",
-      type: "select",
-      options: [
-        ...PRODUCT_UNITS.map((unit) => ({ value: unit, label: unit })),
-        ...(editing?.unit && !PRODUCT_UNITS.includes(editing.unit)
-          ? [{ value: editing.unit, label: editing.unit }]
-          : []),
-      ],
-    },
-    { name: "price", label: "Price", type: "number" },
-    {
       name: "qty",
       label: "Weight per unit",
       type: "number",
       hint: () => "Total weight = stock quantity × this weight (for example, 2 × 25 kg = 50 kg).",
     },
+    {
+      name: "unit",
+      label: "Weight unit",
+      type: "select",
+      required: true,
+      options: [
+        ...PRODUCT_WEIGHT_UNITS.map((unit) => ({
+          value: unit,
+          label: unit === "KG" ? "kg" : "g",
+        })),
+        ...(editing?.unit && !PRODUCT_WEIGHT_UNITS.includes(editing.unit)
+          ? [{ value: editing.unit, label: editing.unit }]
+          : []),
+      ],
+    },
+    { name: "price", label: "Price", type: "number" },
     { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
     { name: "hsn_code", label: "HSN / SAC code", type: "text" },
     {

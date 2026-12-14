@@ -35,6 +35,15 @@ export function totalPackWeight(quantity: unknown, weightPerUnit: unknown) {
   return Number.isFinite(count) && Number.isFinite(weight) ? count * weight : 0;
 }
 
+export function weightInKilograms(weight: unknown, unit: string | null | undefined) {
+  const value = Number(weight);
+  if (!Number.isFinite(value)) return null;
+  const normalizedUnit = unit?.trim().toLowerCase();
+  if (normalizedUnit === "kg") return value;
+  if (normalizedUnit === "g" || normalizedUnit === "gm") return value / 1000;
+  return null;
+}
+
 export function stockMovementTotals(
   movements: { product_id: number; qty_change: number | string }[],
 ) {
@@ -56,7 +65,13 @@ export function packWeightLabel(
 ) {
   const weight = Number(weightPerUnit);
   if (!unit || !Number.isFinite(weight) || weight <= 0) return null;
-  return `${qty(totalPackWeight(quantity, weight))} ${unit}`;
+  const normalizedUnit =
+    unit.trim().toLowerCase() === "kg"
+      ? "kg"
+      : ["g", "gm"].includes(unit.trim().toLowerCase())
+        ? "g"
+        : unit;
+  return `${qty(totalPackWeight(quantity, weight))} ${normalizedUnit}`;
 }
 
 export function toCsv(rows: Record<string, unknown>[]) {

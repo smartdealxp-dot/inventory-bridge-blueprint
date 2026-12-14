@@ -33,6 +33,7 @@ export function LabelProductDialog({
     price: 0,
     barcode: initialBarcode,
     qty: 0,
+    unit: "KG",
   });
   const qc = useQueryClient();
   const fields: Field[] = [
@@ -47,8 +48,17 @@ export function LabelProductDialog({
         { value: "sales", label: "Finished good" },
       ],
     },
-    { name: "unit", label: "Weight unit", type: "text" },
     { name: "qty", label: "Weight per unit", type: "number", min: 0 },
+    {
+      name: "unit",
+      label: "Weight unit",
+      type: "select",
+      required: true,
+      options: [
+        { value: "KG", label: "kg" },
+        { value: "GM", label: "g" },
+      ],
+    },
     { name: "price", label: "Price", type: "number" },
     { name: "barcode", label: "Barcode (optional)", type: "text" },
     { name: "hsn_code", label: "HSN code", type: "text" },
@@ -60,6 +70,7 @@ export function LabelProductDialog({
         throw new Error("Enter a valid price.");
       if (values.qty !== "" && values.qty != null && Number(values.qty) < 0)
         throw new Error("Weight per unit cannot be negative.");
+      if (!values.unit) throw new Error("Choose a weight unit.");
       const product = must(
         await supabase
           .from("products")
@@ -98,7 +109,13 @@ export function LabelProductDialog({
         <Button
           variant="outline"
           onClick={() => {
-            setValues({ type: initialType, price: 0, barcode: initialBarcode, qty: 0 });
+            setValues({
+              type: initialType,
+              price: 0,
+              barcode: initialBarcode,
+              qty: 0,
+              unit: "KG",
+            });
             setOpen(true);
           }}
         >
