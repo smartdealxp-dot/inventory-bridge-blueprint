@@ -9,6 +9,7 @@ import {
   totalSubProductWeight,
   type SubProductLine,
 } from "@/lib/transaction-rules";
+import { totalPackWeight } from "@/lib/stock";
 
 describe("transaction safeguards", () => {
   it("requires positive finite quantities", () => {
@@ -25,6 +26,15 @@ describe("transaction safeguards", () => {
     expect(nextScannedQuantity("product-1", "product-1", "2")).toBe(3);
     expect(nextScannedQuantity("product-1", "product-2", "2")).toBe(1);
     expect(nextScannedQuantity("", "product-1", "")).toBe(1);
+  });
+  it("adds one product's per-unit weight for each repeated scan", () => {
+    const once = nextScannedQuantity("", "product-1", "");
+    const twice = nextScannedQuantity("product-1", "product-1", once);
+    const thrice = nextScannedQuantity("product-1", "product-1", twice);
+    expect([once, twice, thrice]).toEqual([1, 2, 3]);
+    expect([once, twice, thrice].map((quantity) => totalPackWeight(quantity, 25))).toEqual([
+      25, 50, 75,
+    ]);
   });
   it("uses whole label counts up to the existing 500 limit", () => {
     expect(labelCount(2.9)).toBe(2);

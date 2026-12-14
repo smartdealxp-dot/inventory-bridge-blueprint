@@ -5,6 +5,7 @@ import {
   packWeightLabel,
   purchaseLotAvailable,
   saleReturnable,
+  stockMovementTotals,
   totalPackWeight,
   toCsv,
   toExcelXml,
@@ -30,6 +31,17 @@ describe("stock rules", () => {
     expect(totalPackWeight(1, 25)).toBe(25);
     expect(packWeightLabel(10, 25, "kg")).toBe("250 kg");
     expect(packWeightLabel(10, 0, "kg")).toBeNull();
+  });
+  it("totals scanned stock increases and decreases per product", () => {
+    const totals = stockMovementTotals([
+      { product_id: 1, qty_change: 1 },
+      { product_id: 1, qty_change: 1 },
+      { product_id: 1, qty_change: -1 },
+      { product_id: 2, qty_change: 3 },
+    ]);
+    expect(totals.get(1)).toEqual({ in: 2, out: 1 });
+    expect(totals.get(2)).toEqual({ in: 3, out: 0 });
+    expect(totalPackWeight(totals.get(1)?.in, 25)).toBe(50);
   });
   it("csv escapes commas", () => {
     expect(toCsv([{ a: "x,y", b: 1 }])).toBe('a,b\n"x,y",1');

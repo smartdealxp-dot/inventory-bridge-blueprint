@@ -81,7 +81,12 @@ const config: CrudConfig = {
       ],
     },
     { name: "price", label: "Price", type: "number" },
-    { name: "qty", label: "Weight per unit", type: "number" },
+    {
+      name: "qty",
+      label: "Weight per unit",
+      type: "number",
+      hint: () => "Total weight = stock quantity × this weight (for example, 2 × 25 kg = 50 kg).",
+    },
     { name: "barcode", label: "Barcode (leave blank to make one automatically)", type: "text" },
     { name: "hsn_code", label: "HSN / SAC code", type: "text" },
     {

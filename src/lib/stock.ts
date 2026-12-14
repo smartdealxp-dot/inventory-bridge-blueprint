@@ -35,6 +35,20 @@ export function totalPackWeight(quantity: unknown, weightPerUnit: unknown) {
   return Number.isFinite(count) && Number.isFinite(weight) ? count * weight : 0;
 }
 
+export function stockMovementTotals(
+  movements: { product_id: number; qty_change: number | string }[],
+) {
+  const totals = new Map<number, { in: number; out: number }>();
+  for (const movement of movements) {
+    const change = Number(movement.qty_change);
+    const total = totals.get(movement.product_id) ?? { in: 0, out: 0 };
+    if (change > 0) total.in += change;
+    else total.out += Math.abs(change);
+    totals.set(movement.product_id, total);
+  }
+  return totals;
+}
+
 export function packWeightLabel(
   quantity: unknown,
   weightPerUnit: unknown,

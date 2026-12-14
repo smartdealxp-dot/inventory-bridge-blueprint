@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rowsOf } from "@/lib/db";
 import { pageHead } from "@/lib/meta";
-import { downloadExcel, money, qty, totalPackWeight } from "@/lib/stock";
+import { downloadExcel, money, qty, stockMovementTotals, totalPackWeight } from "@/lib/stock";
 import { totalSubProductWeight } from "@/lib/transaction-rules";
 import { parseWarehouseNote, warehouseDisplayName } from "@/lib/warehouse";
 
@@ -45,6 +45,7 @@ async function load(): Promise<Report[]> {
     subProducts,
     productionRows,
     currentStock,
+    scanMovements,
   ] = await Promise.all([
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
@@ -82,11 +83,20 @@ async function load(): Promise<Report[]> {
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("product_stock", "product_id,current_qty"),
+    rowsOf("stock_movements", "product_id,qty_change", (q) =>
+      q.in("kind", ["scan_in", "scan_out"]),
+    ),
   ]);
   const pn = new Map(products.map((p) => [p.id, p]));
   const sn = new Map(suppliers.map((p) => [p.id, p.name]));
   const currentQty = new Map(
     currentStock.map((item) => [item.product_id, Number(item.current_qty)]),
+  );
+  const scanTotals = stockMovementTotals(
+    scanMovements.map((movement) => ({
+      product_id: Number(movement.product_id),
+      qty_change: Number(movement.qty_change),
+    })),
   );
   const purchaseLotBalance = new Map(
     lots.map((lot) => [lot.purchase_id, Number(lot.available_qty)]),
@@ -303,6 +313,40 @@ async function load(): Promise<Report[]> {
     s.out_weight += totalPackWeight(b.sold_qty, p?.qty);
     s.balance_weight = totalPackWeight(s.balance, p?.qty);
     summary.set(`f${b.product_id}`, s);
+  }
+  for (const p of products) {
+    const key = `${p.type === "purchase" ? "r" : "f"}${p.id}`;
+    const currentBalance = currentQty.get(p.id);
+    const stockQty = currentBalance ?? 0;
+    const scans = scanTotals.get(p.id) ?? { in: 0, out: 0 };
+    let s = summary.get(key);
+    if (!s && stockQty <= 0 && scans.in === 0 && scans.out === 0) continue;
+    if (!s) {
+      s = {
+        product_id: p.id,
+        product: p.name,
+        barcode: p.barcode,
+        opening_qty: 0,
+        created_at: p.created_at,
+        type: p.type === "purchase" ? "Raw material" : "Finished good",
+        unit: p.unit ?? "",
+        weight_per_unit: Number(p.qty ?? 0),
+        weight_unit: p.unit ?? "",
+        in: 0,
+        out: 0,
+        balance: stockQty,
+        in_weight: 0,
+        out_weight: 0,
+        balance_weight: 0,
+      };
+    }
+    s.in += scans.in;
+    s.out += scans.out;
+    if (currentBalance != null) s.balance = currentBalance;
+    s.in_weight += totalPackWeight(scans.in, p.qty);
+    s.out_weight += totalPackWeight(scans.out, p.qty);
+    s.balance_weight = totalPackWeight(s.balance, p.qty);
+    summary.set(key, s);
   }
   const sum = [...summary.values()];
   return [
