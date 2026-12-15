@@ -33,7 +33,7 @@ export function LabelProductDialog({
     barcode: initialBarcode,
     qty: 0,
     unit: "KG",
-    quantity_unit: "Nos",
+    quantity_unit: "",
   });
   const qc = useQueryClient();
   const fields: Field[] = [
@@ -51,9 +51,8 @@ export function LabelProductDialog({
     {
       name: "quantity_unit",
       label: "Count unit",
-      type: "select",
+      type: "text",
       required: true,
-      options: [{ value: "Nos", label: "Nos" }],
     },
     { name: "qty", label: "Weight per unit", type: "number", min: 0 },
     {
@@ -78,11 +77,12 @@ export function LabelProductDialog({
       if (values.qty !== "" && values.qty != null && Number(values.qty) < 0)
         throw new Error("Weight per unit cannot be negative.");
       if (!values.unit) throw new Error("Choose a weight unit.");
-      if (!values.quantity_unit) throw new Error("Choose a count unit.");
+      const quantityUnit = String(values.quantity_unit ?? "").trim();
+      if (!quantityUnit) throw new Error("Enter a count unit.");
       const product = await insertAndReturn("products", {
         name: String(values.name).trim(),
         type: values.type,
-        quantity_unit: values.quantity_unit,
+        quantity_unit: quantityUnit,
         unit: values.unit || null,
         price: Number(values.price),
         barcode: String(values.barcode ?? "").trim() || null,
@@ -118,7 +118,7 @@ export function LabelProductDialog({
               barcode: initialBarcode,
               qty: 0,
               unit: "KG",
-              quantity_unit: "Nos",
+              quantity_unit: "",
             });
             setOpen(true);
           }}

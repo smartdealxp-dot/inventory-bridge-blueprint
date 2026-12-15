@@ -56,8 +56,12 @@ const config: CrudConfig = {
     { label: "GST", num: true, render: (r) => `${Number(r.gst_rate ?? 0)}%` },
     { label: "Status", render: (r) => (r.status ? "Active" : "Inactive") },
   ],
-  defaults: { type: "purchase", status: true, gst_rate: "0", unit: "KG", quantity_unit: "Nos" },
-  toForm: (r) => ({ ...r, gst_rate: String(Number(r.gst_rate ?? 0)) }),
+  defaults: { type: "purchase", status: true, gst_rate: "0", unit: "KG", quantity_unit: "" },
+  toForm: (r) => ({
+    ...r,
+    gst_rate: String(Number(r.gst_rate ?? 0)),
+    quantity_unit: r.quantity_unit?.trim().toLowerCase() === "nos" ? "" : r.quantity_unit,
+  }),
   fields: (_lk, editing) => [
     { name: "name", label: "Name", type: "text", required: true },
     {
@@ -73,9 +77,8 @@ const config: CrudConfig = {
     {
       name: "quantity_unit",
       label: "Count unit",
-      type: "select",
+      type: "text",
       required: true,
-      options: [{ value: "Nos", label: "Nos" }],
     },
     {
       name: "qty",
@@ -114,7 +117,7 @@ const config: CrudConfig = {
   toRow: (v) => ({
     name: v.name,
     type: v.type,
-    quantity_unit: s(v.quantity_unit) || "Nos",
+    quantity_unit: s(v.quantity_unit)?.trim() || "Nos",
     unit: s(v.unit),
     price: n(v.price) ?? 0,
     qty: n(v.qty) ?? 0,
