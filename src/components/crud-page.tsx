@@ -709,7 +709,6 @@ export function FieldInput({
   set: (p: Values) => void;
   locked?: boolean;
 }) {
-  const [optionSearch, setOptionSearch] = useState("");
   const id = `f-${f.name}`;
   const v = values[f.name];
   const wide = f.wide || f.type === "textarea";
@@ -736,24 +735,14 @@ export function FieldInput({
             <SelectValue placeholder={`Choose ${f.label.toLowerCase()}`} />
           </SelectTrigger>
           <SelectContent>
-            <Input
-              aria-label={`Search ${f.label.toLowerCase()}`}
-              placeholder="Search…"
-              value={optionSearch}
-              onChange={(e) => setOptionSearch(e.target.value)}
-              onKeyDown={(e) => e.stopPropagation()}
-              className="mb-2"
-            />
             {(f.options ?? []).length === 0 && (
               <div className="px-2 py-1.5 text-sm text-muted-foreground">Nothing to choose yet</div>
             )}
-            {(f.options ?? [])
-              .filter((o) => o.label.toLowerCase().includes(optionSearch.toLowerCase()))
-              .map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
+            {(f.options ?? []).map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       ) : f.type === "textarea" ? (
