@@ -57,27 +57,27 @@ async function load(): Promise<Report[]> {
   ] = await Promise.all([
     rowsOf("purchase_stock", "*", (q) => q.order("purchase_date", { ascending: true })),
     rowsOf("production_stock", "*", (q) => q.order("manufactured_on", { ascending: true })),
-    rowsOf("products", "id,name,type,unit,quantity_unit,barcode,qty,created_at"),
+    rowsOf("products", "id,name,type,unit,barcode,qty,created_at"),
     rowsOf("suppliers", "id,name"),
-    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name,quantity_unit)", (q) =>
+    rowsOf("purchases", "*, supplier:suppliers(name), product:products(name)", (q) =>
       q.order("purchase_date", { ascending: false }),
     ),
     rowsOf(
       "sales",
-      "*, customer:customers(name), product:products(name,qty,unit,quantity_unit), batch:productions(batch_no)",
+      "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no)",
       (q) => q.order("sale_date", { ascending: false }),
     ),
     rowsOf(
       "sales_returns",
-      "*, customer:customers(name), product:products(name,qty,unit,quantity_unit), batch:productions(batch_no)",
+      "*, customer:customers(name), product:products(name,qty,unit), batch:productions(batch_no)",
       (q) => q.order("created_at", { ascending: false }),
     ),
     rowsOf(
       "purchase_returns",
-      "*, supplier:suppliers(name), product:products(name,qty,unit,quantity_unit)",
+      "*, supplier:suppliers(name), product:products(name,qty,unit)",
       (q) => q.order("created_at", { ascending: false }),
     ),
-    rowsOf("stock_movements", "*, product:products(name,barcode,unit,quantity_unit,qty)", (q) =>
+    rowsOf("stock_movements", "*, product:products(name,barcode,unit,qty)", (q) =>
       q.eq("kind", "adjust").like("note", "WH|%").order("id", { ascending: false }),
     ),
     rowsOf(
@@ -87,7 +87,7 @@ async function load(): Promise<Report[]> {
     ),
     rowsOf(
       "productions",
-      "*, product:products(name,qty,unit,quantity_unit), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit,quantity_unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
+      "*, product:products(name,qty,unit), production_materials(id, used_qty, purchase:purchases(batch_no, unit), product:products(name,qty,unit)), production_subproducts(id, product_id, name, barcode, qty, unit, weight, weight_unit, stock_product:products(name))",
       (q) => q.order("id", { ascending: false }),
     ),
     rowsOf("product_stock", "product_id,current_qty"),
